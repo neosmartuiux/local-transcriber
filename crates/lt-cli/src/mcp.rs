@@ -1,0 +1,251 @@
+//! MCP server (stdio) exposing Local Transcriber to AI agents.
+
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+
+use lt_core::{models, Event, Format, TranscribeOptions, Transcriber};
+use rmcp::{
+    handler::server::{tool::ToolRouter, wrapper::Parameters},
+    model::*,
+    schemars, tool, tool_handler, tool_router,
+    service::RequestContext,
+    ErrorData as McpError, RoleServer, ServerHandler, ServiceExt,
+};
+use serde::Deserialize;
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct TranscribeArgs {
+    /// Absolute path to a video or audio file (mp4, mkv, mov, webm, mp3, wav, m4a, flac, ...).
+    pub path: String,
+    /// Whisper model: "turbo" (default, recommended), "tiny", "base", "small", "medium", "large-v3-turbo", "large-v3".
+    #[serde(default)]
+    pub model: Option<String>,
+    /// Spoken language as ISO code ("en", "hi", "es", ...) or "auto" (default).
+    #[serde(default)]
+    pub language: Option<String>,
+    /// Translate the speech to English instead of transcribing it. Default false.
+    #[serde(default)]
+    pub translate: Option<bool>,
+    /// Files to write next to the media (or in out_dir): any of "txt", "srt", "vtt", "json", "md". Default: none (transcript is only returned).
+    #[serde(default)]
+    pub formats: Option<Vec<String>>,
+    /// Folder for the output files. Default: same folder as the media file.
+    #[serde(default)]
+    pub out_dir: Option<String>,
+    /// Include per-segment timestamps in the result. Default false.
+    #[serde(default)]
+    pub include_segments: Option<bool>,
+    /// Use the GPU (Vulkan). Default true.
+    #[serde(default)]
+    pub use_gpu: Option<bool>,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct DownloadArgs {
+    /// Model name or alias, e.g. "turbo", "small", "large-v3".
+    pub name: String,
+}
+
+#[derive(Clone)]
+pub struct LtServer {
+    engine: Arc<Transcriber>,
+    /// One GPU job at a time.
+    busy: Arc<tokio::sync::Mutex<()>>,
+    #[allow(dead_code)] // read by the #[tool_handler] macro
+    tool_router: ToolRouter<Self>,
+}
+
+fn text_result(v: serde_json::Value) -> CallToolResult {
+    CallToolResult::success(vec![ContentBlock::text(
+        serde_json::to_string_pretty(&v).unwrap_or_default(),
+    )])
+}
+
+fn tool_error(msg: impl Into<String>) -> CallToolResult {
+    CallToolResult::error(vec![ContentBlock::text(msg.into())])
+}
+
+#[tool_router]
+impl LtServer {
+    pub fn new(engine: Transcriber) -> Self {
+        Self {
+            engine: Arc::new(engine),
+            busy: Arc::new(tokio::sync::Mutex::new(())),
+            tool_router: Self::tool_router(),
+        }
+    }
+
+    #[tool(
+        description = "Transcribe (or translate to English) a local video/audio file with Whisper, fully offline on this PC's GPU. Returns the transcript text, detected language, duration and any files written. Sends progress notifications when a progressToken is given; long files take roughly 1/15 of their length on GPU."
+    )]
+    async fn transcribe(
+        &self,
+        Parameters(args): Parameters<TranscribeArgs>,
+        ctx: RequestContext<RoleServer>,
+    ) -> Result<CallToolResult, McpError> {
+        let mut formats = Vec::new();
+        for f in args.formats.unwrap_or_default() {
+            match f.parse::<Format>() {
+                Ok(f) => formats.push(f),
+                Err(e) => return Ok(tool_error(e)),
+            }
+        }
+        let opts = TranscribeOptions {
+            path: PathBuf::from(&args.path),
+            model: args.model.unwrap_or_else(|| "turbo".into()),
+            language: args.language.unwrap_or_else(|| "auto".into()),
+            translate: args.translate.unwrap_or(false),
+            formats,
+            out_dir: args.out_dir.map(PathBuf::from),
+            use_gpu: args.use_gpu.unwrap_or(true),
+        };
+        if !opts.path.is_absolute() {
+            return Ok(tool_error(format!(
+                "Please pass an absolute path (got '{}').",
+                args.path
+            )));
+        }
+
+        let _guard = self.busy.lock().await;
+
+        // Cancellation from the client -> engine flag
+        let cancel = Arc::new(AtomicBool::new(false));
+        {
+            let (c, ct) = (cancel.clone(), ctx.ct.clone());
+            tokio::spawn(async move {
+                ct.cancelled().await;
+                c.store(true, Ordering::SeqCst);
+            });
+        }
+
+        // Progress notifications (only if the client asked for them)
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<(f64, String)>();
+        if let Some(token) = ctx.meta.get_progress_token() {
+            let peer = ctx.peer.clone();
+            tokio::spawn(async move {
+                let mut last = -1.0;
+                while let Some((pct, msg)) = rx.recv().await {
+                    if pct - last < 1.0 && pct < 100.0 {
+                        continue;
+                    }
+                    last = pct;
+                    let _ = peer
+                        .notify_progress(
+                            ProgressNotificationParam::new(token.clone(), pct.round())
+                                .with_total(100.0)
+                                .with_message(msg),
+                        )
+                        .await;
+                }
+            });
+        }
+        let sink: lt_core::engine::EventSink = Arc::new(move |e| {
+            if let Event::Progress { percent, stage } = e {
+                let _ = tx.send((percent, stage));
+            }
+        });
+
+        let engine = self.engine.clone();
+        let res = tokio::task::spawn_blocking(move || engine.transcribe(&opts, cancel, sink))
+            .await
+            .map_err(|e| McpError::internal_error(format!("worker crashed: {e}"), None))?;
+
+        match res {
+            Ok(r) => {
+                let mut v = serde_json::json!({
+                    "source": r.source,
+                    "language": r.language,
+                    "duration_seconds": (r.duration * 10.0).round() / 10.0,
+                    "elapsed_seconds": (r.elapsed * 10.0).round() / 10.0,
+                    "model": r.model,
+                    "outputs": r.outputs,
+                    "text": r.text(),
+                });
+                if args.include_segments.unwrap_or(false) {
+                    v["segments"] = serde_json::to_value(&r.segments).unwrap_or_default();
+                }
+                Ok(text_result(v))
+            }
+            Err(lt_core::Error::Cancelled) => Ok(tool_error("Cancelled")),
+            Err(e) => Ok(tool_error(e.to_string())),
+        }
+    }
+
+    #[tool(description = "List the Whisper models this transcriber can use, their size and whether each is already downloaded.")]
+    async fn list_models(&self) -> Result<CallToolResult, McpError> {
+        let list = models::list(self.engine.models_dir());
+        Ok(text_result(serde_json::json!({
+            "models_dir": self.engine.models_dir(),
+            "default": models::DEFAULT_MODEL,
+            "models": list,
+        })))
+    }
+
+    #[tool(description = "Download a Whisper model so it can be used offline (one-time, 75 MB to 3 GB). Use \"turbo\" for the recommended model.")]
+    async fn download_model(
+        &self,
+        Parameters(args): Parameters<DownloadArgs>,
+        ctx: RequestContext<RoleServer>,
+    ) -> Result<CallToolResult, McpError> {
+        let token = ctx.meta.get_progress_token();
+        let peer = ctx.peer.clone();
+        let dir = self.engine.models_dir().to_path_buf();
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<(u64, u64)>();
+        if let Some(token) = token {
+            tokio::spawn(async move {
+                while let Some((got, total)) = rx.recv().await {
+                    let mut p = ProgressNotificationParam::new(token.clone(), got as f64);
+                    if total > 0 {
+                        p = p.with_total(total as f64);
+                    }
+                    let _ = peer.notify_progress(p).await;
+                }
+            });
+        }
+        match models::download(&dir, &args.name, |got, total| {
+            let _ = tx.send((got, total));
+        })
+        .await
+        {
+            Ok(path) => Ok(text_result(serde_json::json!({ "downloaded": path }))),
+            Err(e) => Ok(tool_error(e)),
+        }
+    }
+
+    #[tool(description = "Check the transcriber setup: ffmpeg location, GPU backend, CPU threads and downloaded models.")]
+    async fn system_info(&self) -> Result<CallToolResult, McpError> {
+        let downloaded: Vec<_> = models::list(self.engine.models_dir())
+            .into_iter()
+            .filter(|m| m.downloaded)
+            .map(|m| m.name)
+            .collect();
+        Ok(text_result(serde_json::json!({
+            "version": env!("CARGO_PKG_VERSION"),
+            "ffmpeg": lt_core::find_ffmpeg(),
+            "gpu_backend": "vulkan",
+            "threads": lt_core::thread_count(),
+            "models_dir": self.engine.models_dir(),
+            "downloaded_models": downloaded,
+        })))
+    }
+}
+
+#[tool_handler]
+impl ServerHandler for LtServer {
+    fn get_info(&self) -> ServerConfig {
+        ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
+            .with_server_info(Implementation::new("local-transcriber", env!("CARGO_PKG_VERSION")))
+            .with_instructions(
+                "Offline speech-to-text for local video/audio files using Whisper on the user's GPU. \
+                 Call `transcribe` with an absolute file path. If it reports a missing model, call \
+                 `download_model` with name \"turbo\" first. Pass `formats` (e.g. [\"srt\",\"md\"]) to also save files.",
+            )
+    }
+}
+
+pub async fn serve(engine: Transcriber) -> Result<(), Box<dyn std::error::Error>> {
+    let service = LtServer::new(engine).serve(rmcp::transport::stdio()).await?;
+    service.waiting().await?;
+    Ok(())
+}

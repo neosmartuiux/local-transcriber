@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Adds the install folder (lt.exe, ffmpeg.exe) to the system PATH; removed on uninstall. -->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Fragment>
+    <DirectoryRef Id="INSTALLDIR">
+      <Component Id="LtPathEnv" Guid="{6B0E4C1F-8F5B-4E0B-9C2D-3A7E5D1F2B84}">
+        <CreateFolder />
+        <Environment Id="LtPath" Name="PATH" Value="[INSTALLDIR]" Permanent="no" Part="last" Action="set" System="yes" />
+      </Component>
+    </DirectoryRef>
+  </Fragment>
+</Wix>
