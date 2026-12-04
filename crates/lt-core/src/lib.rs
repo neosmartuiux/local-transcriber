@@ -6,6 +6,7 @@
 pub mod config;
 pub mod engine;
 pub mod library;
+pub mod media;
 pub mod models;
 pub mod output;
 

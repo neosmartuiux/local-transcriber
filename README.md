@@ -6,7 +6,7 @@ Built with Rust + [Tauri 2](https://tauri.app) (uses Windows' built-in WebView2,
 
 ## Features
 
-- Drag & drop videos/audio (MP4, MKV, MOV, WEBM, AVI, MP3, WAV, M4A, FLAC, …) or browse; batch queue
+- Drag & drop videos/audio (MP4, MKV, MOV, WEBM, AVI, MP3, WAV, M4A, FLAC, …), pick several files at once, or **add whole folders** (subfolders included, natural order: *Lesson 2* before *Lesson 10*); batch queue with "file 3 of 12" progress
 - Live transcript while it runs, progress bar, cancel
 - Export **TXT, SRT, VTT, JSON, Markdown** next to each file or to a folder you choose
 - **Markdown Library**: every transcript can be filed as a `.md` note; organise notes into folders, search everything, and read or edit them as rendered Markdown
@@ -21,7 +21,9 @@ Speed on an RTX 2060 with *Large v3 Turbo (compact)*: about **16× real-time** (
 
 1. Download the `.msi` from [Releases](../../releases/latest) and run it.
 2. Open **Local Transcriber** and pick a model. Click **Download** once (recommended: *Large v3 Turbo (compact)*, 547 MB).
-3. Drop in files, choose formats, then **Start transcribing**.
+3. Drop in files or folders (or use **Browse files** / **Add folder**), choose formats, then **Start transcribing**.
+
+When you add a folder and choose a **Save to** folder or a Library folder, its subfolder structure is kept (`Course\Week 1\Lesson 2.srt`).
 
 Models are stored in `%APPDATA%\diy.digitalproducts.transcriber\models` and shared by the app, the CLI and the MCP server.
 
@@ -43,6 +45,8 @@ The installer puts `lt.exe` on your PATH (open a new terminal after installing).
 ```powershell
 lt transcribe interview.mp4                 # writes interview.txt + interview.srt next to it
 lt transcribe a.mp4 b.mkv -f srt,vtt,md -o subs
+lt transcribe D:\Lectures -f srt -o subs        # whole folder + subfolders (structure mirrored into subs)
+lt transcribe "D:\Lectures\Week 1\*.mp4"      # wildcards work in PowerShell too; --no-recurse to skip subfolders
 lt transcribe talk.mp4 -l hi --translate     # Hindi speech -> English text
 lt transcribe clip.mp4 --print --no-files    # transcript to stdout only
 lt transcribe clip.mp4 --json --no-files -q  # machine-readable result for scripts/agents
@@ -120,6 +124,7 @@ crates/lt-core/     engine shared by everything
   engine.rs         ffmpeg decode -> whisper.cpp (Vulkan) with progress/segment events
   models.rs         model catalogue, aliases, downloader
   output.rs         TXT / SRT / VTT / JSON / MD writers
+  media.rs          folder/wildcard expansion, natural sort
   library.rs        Markdown library: tree, search, read/write, move, rename, trash (path-safe)
   config.rs         shared settings (library location)
 crates/lt-cli/      `lt` binary
@@ -136,6 +141,7 @@ src-tauri/wix/path.wxs  adds the install folder to PATH
 - [x] Desktop app (v1.0)
 - [x] CLI + MCP server (v1.1)
 - [x] Markdown Library: folders, search, viewer and editor (v1.1)
+- [x] Folder & batch import (v1.2)
 
 ## License
 

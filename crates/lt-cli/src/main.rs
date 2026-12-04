@@ -16,7 +16,7 @@ use lt_core::{models, Config, Event, Format, Library, TranscribeOptions, Transcr
     name = "lt",
     version,
     about = "Local Transcriber: offline video & audio transcription with Whisper (GPU via Vulkan)",
-    after_help = "Examples:\n  lt transcribe interview.mp4\n  lt transcribe *.mp4 -f srt,md -o subs\n  lt transcribe talk.mkv --print --no-files\n  lt transcribe call.mp4 --library Clients/Acme\n  lt library search \"pricing\"\n  lt models download turbo\n  lt mcp            (run as an MCP server for AI agents)"
+    after_help = "Examples:\n  lt transcribe interview.mp4\n  lt transcribe *.mp4 -f srt,md -o subs\n  lt transcribe D:\\Lectures --library Lectures   (whole folder)\n  lt transcribe talk.mkv --print --no-files\n  lt transcribe call.mp4 --library Clients/Acme\n  lt library search \"pricing\"\n  lt models download turbo\n  lt mcp            (run as an MCP server for AI agents)"
 )]
 struct Cli {
     #[command(subcommand)]
@@ -25,12 +25,15 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Cmd {
-    /// Transcribe one or more video/audio files
+    /// Transcribe video/audio files or whole folders
     #[command(visible_alias = "t")]
     Transcribe {
-        /// Video or audio files
+        /// Video/audio files, wildcards (*.mp4) or folders (subfolders included)
         #[arg(required = true)]
         files: Vec<PathBuf>,
+        /// Don't look inside subfolders of the folders given
+        #[arg(long)]
+        no_recurse: bool,
         /// Model name or alias (turbo = large-v3-turbo-q5_0)
         #[arg(short, long, default_value = "turbo")]
         model: String,
@@ -43,13 +46,13 @@ enum Cmd {
         /// Output formats, comma separated: txt,srt,vtt,json,md
         #[arg(short, long, value_delimiter = ',', default_value = "txt,srt")]
         format: Vec<Format>,
-        /// Output folder (default: next to each file)
+        /// Output folder (default: next to each file). Subfolders of a given folder are mirrored
         #[arg(short, long)]
         out_dir: Option<PathBuf>,
         /// Don't write any files (combine with --print or --json)
         #[arg(long)]
         no_files: bool,
-        /// Also save a Markdown note to the Library (optionally into FOLDER, e.g. "Clients/Acme")
+        /// Also save a Markdown note to the Library (optionally into FOLDER, e.g. "Clients/Acme"; subfolders are mirrored)
         #[arg(long, value_name = "FOLDER", num_args = 0..=1, default_missing_value = "")]
         library: Option<String>,
         /// Print the transcript text to stdout
@@ -161,6 +164,7 @@ async fn run(cli: Cli) -> ExitCode {
         Cmd::Library { cmd } => library_cmd(cmd),
         Cmd::Transcribe {
             files,
+            no_recurse,
             model,
             language,
             translate,
@@ -187,11 +191,32 @@ async fn run(cli: Cli) -> ExitCode {
                 });
             }
             let show = !quiet && std::io::stderr().is_terminal();
-            let total = files.len();
+            let inputs: Vec<PathBuf> = files.iter().flat_map(|f| lt_core::media::expand_wildcards(f)).collect();
+            let missing: Vec<_> = inputs.iter().filter(|p| !p.exists()).collect();
+            if inputs.is_empty() || !missing.is_empty() {
+                let what = missing.first().map(|p| p.display().to_string()).unwrap_or_else(|| "nothing matched".into());
+                eprintln!("error: not found: {what}");
+                return ExitCode::from(1);
+            }
+            let found = lt_core::media::collect(&inputs, !no_recurse);
+            if found.files.is_empty() {
+                eprintln!("error: no video or audio files found");
+                return ExitCode::from(1);
+            }
+            if !quiet && (found.folders > 0 || found.skipped > 0 || found.truncated) {
+                eprintln!(
+                    "Found {} file(s){}{}{}",
+                    found.files.len(),
+                    if found.folders > 0 { format!(" in {} folder(s)", found.folders) } else { String::new() },
+                    if found.skipped > 0 { format!(", skipped {} non-media", found.skipped) } else { String::new() },
+                    if found.truncated { format!(" (stopped at {})", lt_core::media::MAX_FILES) } else { String::new() },
+                );
+            }
+            let total = found.files.len();
             let mut results = Vec::new();
             let mut failed = 0;
 
-            for (i, file) in files.into_iter().enumerate() {
+            for (i, lt_core::media::MediaFile { path: file, sub_dir }) in found.files.into_iter().enumerate() {
                 if cancel.load(Ordering::SeqCst) {
                     break;
                 }
@@ -203,7 +228,7 @@ async fn run(cli: Cli) -> ExitCode {
                     language: language.clone(),
                     translate,
                     formats: if no_files { vec![] } else { format.clone() },
-                    out_dir: out_dir.clone(),
+                    out_dir: out_dir.as_ref().map(|d| if sub_dir.is_empty() { d.clone() } else { d.join(&sub_dir) }),
                     use_gpu: !cpu,
                 };
                 let lbl = label.clone();
@@ -223,8 +248,14 @@ async fn run(cli: Cli) -> ExitCode {
                 match res {
                     Ok(Ok(mut r)) => {
                         if let Some(folder) = &library {
-                            match lib.save_transcript(folder, &r, translate) {
-                                Ok(rel) => r.outputs.push(lib.root().join(rel)),
+                            let folder = [folder.trim_matches('/'), sub_dir.as_str()]
+                                .iter()
+                                .filter(|s| !s.is_empty())
+                                .copied()
+                                .collect::<Vec<_>>()
+                                .join("/");
+                            match lib.save_transcript(&folder, &r, translate) {
+                                Ok(rel) => r.outputs.push(rel.split('/').fold(lib.root().to_path_buf(), |p, c| p.join(c))),
                                 Err(e) => {
                                     eprintln!("✗ {label}: couldn't save to library: {e}");
                                     failed += 1;

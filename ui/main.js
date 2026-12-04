@@ -108,19 +108,41 @@ async function downloadModel() {
 }
 
 // ---------- queue ----------
-function addFiles(paths) {
+// items: paths, or {path, sub_dir} from expand_paths (sub_dir = subfolder inside an added folder)
+function addFiles(items) {
   let added = 0;
-  for (const p of paths) {
+  for (const it of items) {
+    const p = typeof it === "string" ? it : it.path;
+    const subDir = typeof it === "string" ? "" : it.sub_dir || "";
     const ext = p.split(".").pop().toLowerCase();
     if (!MEDIA_EXT.includes(ext)) continue;
     if (state.jobs.some((j) => j.path === p && j.status !== "done")) continue;
-    state.jobs.push({ id: state.nextId++, path: p, name: baseName(p), status: "queued", percent: 0, segments: [], outputs: [] });
+    state.jobs.push({ id: state.nextId++, path: p, subDir, name: baseName(p), status: "queued", percent: 0, segments: [], outputs: [] });
     added++;
   }
-  if (!added && paths.length) toast("Those files don't look like video or audio.", true);
   if (!state.selected && state.jobs.length) state.selected = state.jobs[0].id;
   renderQueue();
   renderPreview();
+  return added;
+}
+// Files and/or folders (folders are expanded recursively by the backend, in natural order).
+async function addPaths(paths) {
+  if (!paths?.length) return;
+  let r;
+  try { r = await invoke("expand_paths", { paths, recursive: true }); }
+  catch (e) { toast(String(e), true); return; }
+  const added = addFiles(r.files);
+  if (!r.files.length) {
+    toast(r.folders ? "No video or audio files in that folder." : "Those files don't look like video or audio.", true);
+    return;
+  }
+  const dupes = r.files.length - added;
+  let msg = added ? `Added ${added} file${added === 1 ? "" : "s"}` : "Nothing new to add";
+  if (added && r.folders) msg += ` from ${r.folders} folder${r.folders === 1 ? "" : "s"}`;
+  if (dupes) msg += ` · ${dupes} already queued`;
+  if (r.skipped) msg += ` · ${r.skipped} non-media skipped`;
+  if (r.truncated) msg += " · stopped at 5000 files";
+  toast(msg);
 }
 function statusLabel(j) {
   switch (j.status) {
@@ -180,13 +202,14 @@ async function startAll() {
   state.cancelRequested = false;
   setRunningUi(true);
 
-  for (const j of pending) {
+  for (const [i, j] of pending.entries()) {
     if (state.cancelRequested) break;
+    $("batchProgress").textContent = pending.length > 1 ? `· file ${i + 1} of ${pending.length}` : "";
     Object.assign(j, { status: "running", percent: 0, segments: [], outputs: [], error: null, stage: "Starting…" });
     state.selected = j.id;
     renderQueue(); renderPreview();
     try {
-      const res = await invoke("transcribe", { req: { id: j.id, path: j.path, ...s } });
+      const res = await invoke("transcribe", { req: { id: j.id, path: j.path, sub_dir: j.subDir || null, ...s } });
       j.outputs = res.outputs;
       j.libraryPath = res.library_path || null;
       j.status = "done"; j.percent = 100;
@@ -200,14 +223,21 @@ async function startAll() {
   }
   state.running = false;
   setRunningUi(false);
+  $("batchProgress").textContent = "";
   const saved = pending.filter((j) => j.libraryPath).length;
-  if (!state.cancelRequested) toast(saved ? `All done · ${saved} saved to Library` : "All done");
+  const failed = pending.filter((j) => j.status === "error").length;
+  if (!state.cancelRequested) {
+    let msg = pending.length > 1 ? `All done · ${pending.length - failed} of ${pending.length} transcribed` : "All done";
+    if (failed) msg += ` · ${failed} failed`;
+    if (saved) msg += ` · ${saved} saved to Library`;
+    toast(msg, failed > 0);
+  }
   if (saved && window.Lib) Lib.refresh();
 }
 function setRunningUi(on) {
   $("start").classList.toggle("hidden", on);
   $("cancel").classList.toggle("hidden", !on);
-  for (const id of ["model", "language", "downloadModel", "pickOut", "resetOut", "useGpu", "saveToLibrary", "libraryFolder"]) $(id).disabled = on;
+  for (const id of ["model", "language", "downloadModel", "pickOut", "resetOut", "useGpu", "saveToLibrary", "libraryFolder", "clearAll"]) $(id).disabled = on;
 }
 
 // ---------- events from Rust ----------
@@ -255,7 +285,11 @@ async function init() {
 
   $("addFiles").addEventListener("click", async () => {
     const picked = await T.dialog.open({ multiple: true, filters: [{ name: "Video & audio", extensions: MEDIA_EXT }] });
-    if (picked) addFiles(Array.isArray(picked) ? picked : [picked]);
+    if (picked) addPaths(Array.isArray(picked) ? picked : [picked]);
+  });
+  $("addFolder").addEventListener("click", async () => {
+    const picked = await T.dialog.open({ directory: true, multiple: true, title: "Add folder(s) of videos or audio" });
+    if (picked) addPaths(Array.isArray(picked) ? picked : [picked]);
   });
   $("pickOut").addEventListener("click", async () => {
     const dir = await T.dialog.open({ directory: true });
@@ -274,6 +308,12 @@ async function init() {
     }
     const li = e.target.closest("li[data-id]");
     if (li) { state.selected = Number(li.dataset.id); renderQueue(); renderPreview(); }
+  });
+  $("clearAll").addEventListener("click", async () => {
+    if (state.running || !state.jobs.length) return;
+    if (state.jobs.length > 3 && !(await Lib.ask({ title: "Clear the queue?", text: `Remove all ${state.jobs.length} files from the queue? (Nothing is deleted from disk.)`, ok: "Clear all" }))) return;
+    state.jobs = []; state.selected = null;
+    renderQueue(); renderPreview();
   });
   $("clearDone").addEventListener("click", () => {
     state.jobs = state.jobs.filter((j) => j.status !== "done");
@@ -306,7 +346,7 @@ async function init() {
     const t = ev.payload.type;
     if (t === "enter" || t === "over") dz.classList.add("over");
     else dz.classList.remove("over");
-    if (t === "drop") addFiles(ev.payload.paths);
+    if (t === "drop") addPaths(ev.payload.paths);
   });
 }
 

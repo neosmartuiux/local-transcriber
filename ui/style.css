@@ -55,6 +55,9 @@ h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: v
 .dropzone strong { color: var(--text); }
 .dropzone .btn { margin-top: 10px; }
 .dropzone.over { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.dropzone .row-btns { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+.queue-head .batch { font-size: 12px; font-weight: 500; margin-left: 4px; }
+.link:disabled { opacity: .4; cursor: not-allowed; }
 .queue-head { display: flex; justify-content: space-between; align-items: center; margin: 16px 0 8px; }
 .queue-head h2 { margin: 0; }
 .count { background: var(--accent-soft); color: var(--accent); border-radius: 99px; padding: 1px 8px; font-size: 11px; margin-left: 4px; }

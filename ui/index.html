@@ -30,14 +30,20 @@
       <section class="panel files">
         <div class="dropzone" id="dropzone">
           <svg viewBox="0 0 24 24" width="34" height="34" aria-hidden="true"><path fill="currentColor" d="M19 9h-4V3H9v6H5l7 7 7-7ZM5 18v2h14v-2H5Z"/></svg>
-          <p><strong>Drop videos or audio here</strong></p>
-          <p class="muted">MP4, MKV, MOV, WEBM, AVI, MP3, WAV, M4A, FLAC…</p>
-          <button class="btn" id="addFiles">Browse files</button>
+          <p><strong>Drop videos, audio or whole folders here</strong></p>
+          <p class="muted">MP4, MKV, MOV, WEBM, AVI, MP3, WAV, M4A, FLAC… Subfolders included.</p>
+          <div class="row-btns">
+            <button class="btn" id="addFiles" title="Ctrl/Shift-click to pick several files">Browse files</button>
+            <button class="btn" id="addFolder" title="Adds every video/audio file in the folder and its subfolders">Add folder</button>
+          </div>
         </div>
 
         <div class="queue-head">
-          <h2>Queue <span class="count" id="queueCount">0</span></h2>
-          <button class="link" id="clearDone">Clear finished</button>
+          <h2>Queue <span class="count" id="queueCount">0</span> <span class="muted batch" id="batchProgress"></span></h2>
+          <div>
+            <button class="link" id="clearDone">Clear finished</button>
+            <button class="link" id="clearAll">Clear all</button>
+          </div>
         </div>
         <ul class="queue" id="queue">
           <li class="empty">No files yet.</li>

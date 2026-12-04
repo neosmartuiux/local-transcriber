@@ -125,6 +125,10 @@ pub struct TranscribeRequest {
     /// Also save a Markdown note into this library folder ("" = root). None = don't.
     #[serde(default)]
     pub library_folder: Option<String>,
+    /// Subfolder the file came from inside an added folder ("a/b"); mirrored into
+    /// the output folder and the library folder.
+    #[serde(default)]
+    pub sub_dir: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -165,6 +169,14 @@ struct SystemInfo {
     ffmpeg: Option<String>,
 }
 
+/// Expand dropped/picked files and folders into media files (folders walked recursively).
+#[tauri::command]
+async fn expand_paths(paths: Vec<String>, recursive: Option<bool>) -> Result<lt_core::media::Collected, String> {
+    tauri::async_runtime::spawn_blocking(move || lt_core::media::collect(&paths, recursive.unwrap_or(true)))
+        .await
+        .map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 fn system_info() -> SystemInfo {
     SystemInfo {
@@ -198,13 +210,17 @@ fn cancel(state: State<'_, AppState>) {
 fn run_job(app: &AppHandle, req: TranscribeRequest) -> Result<TranscribeResponse, String> {
     let st = app.state::<AppState>();
     let id = req.id;
+    let sub = req.sub_dir.as_deref().unwrap_or("").trim_matches('/');
     let opts = TranscribeOptions {
         path: PathBuf::from(&req.path),
         model: req.model,
         language: req.language,
         translate: req.translate,
         formats: req.formats,
-        out_dir: req.out_dir.filter(|d| !d.is_empty()).map(PathBuf::from),
+        out_dir: req
+            .out_dir
+            .filter(|d| !d.is_empty())
+            .map(|d| if sub.is_empty() { PathBuf::from(d) } else { PathBuf::from(d).join(sub) }),
         use_gpu: req.use_gpu,
     };
     let app_ev = app.clone();
@@ -221,7 +237,10 @@ fn run_job(app: &AppHandle, req: TranscribeRequest) -> Result<TranscribeResponse
         .transcribe(&opts, st.cancel.clone(), sink)
         .map_err(|e| e.to_string())?;
     let library_path = match &req.library_folder {
-        Some(folder) => Some(st.library().save_transcript(folder, &r, opts.translate)?),
+        Some(folder) => {
+            let folder = [folder.trim_matches('/'), sub].iter().filter(|s| !s.is_empty()).copied().collect::<Vec<_>>().join("/");
+            Some(st.library().save_transcript(&folder, &r, opts.translate)?)
+        }
         None => None,
     };
     Ok(TranscribeResponse {
@@ -253,6 +272,7 @@ pub fn run() {
             config: Mutex::new(Config::load()),
         })
         .invoke_handler(tauri::generate_handler![
+            expand_paths,
             system_info,
             list_models,
             download_model,
