@@ -51,6 +51,7 @@ function settings() {
     formats: [...document.querySelectorAll(".checks input:checked")].map((c) => c.value),
     out_dir: $("outDir").value || null,
     use_gpu: $("useGpu").checked,
+    library_folder: $("saveToLibrary").checked ? $("libraryFolder").value : null,
   };
 }
 function saveSettings() {
@@ -65,6 +66,8 @@ function loadSettings() {
     if (Array.isArray(s.formats)) document.querySelectorAll(".checks input").forEach((c) => (c.checked = s.formats.includes(c.value)));
     if (s.out_dir) $("outDir").value = s.out_dir;
     $("useGpu").checked = s.use_gpu !== false;
+    $("saveToLibrary").checked = s.library_folder !== null;
+    state.savedLibraryFolder = s.library_folder || "";
     state.savedModel = s.model;
   } catch {}
 }
@@ -150,6 +153,7 @@ function renderPreview() {
   $("previewTitle").textContent = j ? j.name : "Live transcript";
   $("copyText").disabled = !(j && j.segments.length);
   $("openFolder").disabled = !(j && j.outputs.length);
+  $("openInLibrary").disabled = !(j && j.libraryPath);
   if (!j) { box.innerHTML = '<p class="muted">Segments show up here while they\'re transcribed.</p>'; setProgress(0, "Idle"); return; }
   box.innerHTML = j.segments.length
     ? j.segments.map(segHtml).join("")
@@ -184,6 +188,7 @@ async function startAll() {
     try {
       const res = await invoke("transcribe", { req: { id: j.id, path: j.path, ...s } });
       j.outputs = res.outputs;
+      j.libraryPath = res.library_path || null;
       j.status = "done"; j.percent = 100;
       j.stage = `Done in ${fmtTime(res.elapsed)} · ${fmtTime(res.duration)} of audio · language: ${res.language}`;
     } catch (e) {
@@ -195,12 +200,14 @@ async function startAll() {
   }
   state.running = false;
   setRunningUi(false);
-  if (!state.cancelRequested) toast("All done");
+  const saved = pending.filter((j) => j.libraryPath).length;
+  if (!state.cancelRequested) toast(saved ? `All done · ${saved} saved to Library` : "All done");
+  if (saved && window.Lib) Lib.refresh();
 }
 function setRunningUi(on) {
   $("start").classList.toggle("hidden", on);
   $("cancel").classList.toggle("hidden", !on);
-  for (const id of ["model", "language", "downloadModel", "pickOut", "resetOut", "useGpu"]) $(id).disabled = on;
+  for (const id of ["model", "language", "downloadModel", "pickOut", "resetOut", "useGpu", "saveToLibrary", "libraryFolder"]) $(id).disabled = on;
 }
 
 // ---------- events from Rust ----------

@@ -9,14 +9,14 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use clap::{Parser, Subcommand};
-use lt_core::{models, Event, Format, TranscribeOptions, Transcriber};
+use lt_core::{models, Config, Event, Format, Library, TranscribeOptions, Transcriber};
 
 #[derive(Parser)]
 #[command(
     name = "lt",
     version,
     about = "Local Transcriber: offline video & audio transcription with Whisper (GPU via Vulkan)",
-    after_help = "Examples:\n  lt transcribe interview.mp4\n  lt transcribe *.mp4 -f srt,md -o subs\n  lt transcribe talk.mkv --print --no-files\n  lt models download turbo\n  lt mcp            (run as an MCP server for AI agents)"
+    after_help = "Examples:\n  lt transcribe interview.mp4\n  lt transcribe *.mp4 -f srt,md -o subs\n  lt transcribe talk.mkv --print --no-files\n  lt transcribe call.mp4 --library Clients/Acme\n  lt library search \"pricing\"\n  lt models download turbo\n  lt mcp            (run as an MCP server for AI agents)"
 )]
 struct Cli {
     #[command(subcommand)]
@@ -49,6 +49,9 @@ enum Cmd {
         /// Don't write any files (combine with --print or --json)
         #[arg(long)]
         no_files: bool,
+        /// Also save a Markdown note to the Library (optionally into FOLDER, e.g. "Clients/Acme")
+        #[arg(long, value_name = "FOLDER", num_args = 0..=1, default_missing_value = "")]
+        library: Option<String>,
         /// Print the transcript text to stdout
         #[arg(long)]
         print: bool,
@@ -67,6 +70,12 @@ enum Cmd {
         #[command(subcommand)]
         cmd: ModelsCmd,
     },
+    /// Browse and search the Markdown transcript library
+    #[command(visible_alias = "lib")]
+    Library {
+        #[command(subcommand)]
+        cmd: LibraryCmd,
+    },
     /// Run as a Model Context Protocol server over stdio (for AI agents)
     Mcp,
     /// Check ffmpeg, GPU backend and installed models
@@ -84,6 +93,29 @@ enum ModelsCmd {
     Download { name: String },
     /// Print the models folder
     Path,
+}
+
+#[derive(Subcommand)]
+enum LibraryCmd {
+    /// Print the library folder
+    Path,
+    /// Change the library folder (shared with the desktop app)
+    SetPath { dir: PathBuf },
+    /// List all notes
+    List {
+        #[arg(long)]
+        json: bool,
+    },
+    /// Full-text search
+    Search {
+        query: String,
+        #[arg(long, default_value_t = 20)]
+        limit: usize,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Print a note's Markdown (path relative to the library)
+    Read { path: String },
 }
 
 fn main() -> ExitCode {
@@ -126,6 +158,7 @@ async fn run(cli: Cli) -> ExitCode {
             ExitCode::SUCCESS
         }
         Cmd::Models { cmd } => models_cmd(cmd, &models_dir).await,
+        Cmd::Library { cmd } => library_cmd(cmd),
         Cmd::Transcribe {
             files,
             model,
@@ -134,12 +167,14 @@ async fn run(cli: Cli) -> ExitCode {
             format,
             out_dir,
             no_files,
+            library,
             print,
             json,
             cpu,
             quiet,
         } => {
             lt_core::quiet_logs();
+            let lib = Library::new(Config::load().library_dir());
             let engine = Arc::new(Transcriber::new(models_dir));
             let cancel = Arc::new(AtomicBool::new(false));
             {
@@ -186,7 +221,16 @@ async fn run(cli: Cli) -> ExitCode {
                     eprint!("\r\x1b[2K");
                 }
                 match res {
-                    Ok(Ok(r)) => {
+                    Ok(Ok(mut r)) => {
+                        if let Some(folder) = &library {
+                            match lib.save_transcript(folder, &r, translate) {
+                                Ok(rel) => r.outputs.push(lib.root().join(rel)),
+                                Err(e) => {
+                                    eprintln!("✗ {label}: couldn't save to library: {e}");
+                                    failed += 1;
+                                }
+                            }
+                        }
                         if !quiet {
                             eprintln!(
                                 "✓ {label}  {:.0}s audio in {:.1}s  lang={}",
@@ -234,6 +278,67 @@ async fn run(cli: Cli) -> ExitCode {
                 ExitCode::SUCCESS
             }
         }
+    }
+}
+
+fn library_cmd(cmd: LibraryCmd) -> ExitCode {
+    let fail = |e: String| {
+        eprintln!("{e}");
+        ExitCode::FAILURE
+    };
+    let mut cfg = Config::load();
+    let lib = Library::new(cfg.library_dir());
+    match cmd {
+        LibraryCmd::Path => {
+            println!("{}", lib.root().display());
+            ExitCode::SUCCESS
+        }
+        LibraryCmd::SetPath { dir } => {
+            let dir = std::path::absolute(&dir).unwrap_or(dir);
+            cfg.library_dir = Some(dir.clone());
+            if let Err(e) = cfg.save().and_then(|_| std::fs::create_dir_all(&dir).map_err(|e| e.to_string())) {
+                return fail(e);
+            }
+            println!("{}", dir.display());
+            ExitCode::SUCCESS
+        }
+        LibraryCmd::List { json } => match lib.notes() {
+            Ok(notes) if json => {
+                println!("{}", serde_json::to_string_pretty(&notes).unwrap_or_default());
+                ExitCode::SUCCESS
+            }
+            Ok(notes) => {
+                for n in &notes {
+                    println!("{:<50}  {}", n.path, n.title.as_deref().unwrap_or(""));
+                }
+                eprintln!("{} note(s) in {}", notes.len(), lib.root().display());
+                ExitCode::SUCCESS
+            }
+            Err(e) => fail(e),
+        },
+        LibraryCmd::Search { query, limit, json } => match lib.search(&query, limit) {
+            Ok(hits) if json => {
+                println!("{}", serde_json::to_string_pretty(&hits).unwrap_or_default());
+                ExitCode::SUCCESS
+            }
+            Ok(hits) => {
+                for h in &hits {
+                    println!("{}  ({} match{})\n    {}\n", h.path, h.matches, if h.matches == 1 { "" } else { "es" }, h.snippet);
+                }
+                if hits.is_empty() {
+                    eprintln!("No matches.");
+                }
+                ExitCode::SUCCESS
+            }
+            Err(e) => fail(e),
+        },
+        LibraryCmd::Read { path } => match lib.read(&path) {
+            Ok(n) => {
+                print!("{}", n.raw);
+                ExitCode::SUCCESS
+            }
+            Err(e) => fail(e),
+        },
     }
 }
 

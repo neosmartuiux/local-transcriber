@@ -1,14 +1,115 @@
 ﻿use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
-use lt_core::{models, Event, Format, TranscribeOptions, Transcriber};
+use lt_core::library::{self, Library, Node, SearchHit};
+use lt_core::{models, Config, Event, Format, TranscribeOptions, Transcriber};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 pub struct AppState {
     pub cancel: Arc<AtomicBool>,
     pub engine: Arc<Transcriber>,
+    pub config: Mutex<Config>,
+}
+
+impl AppState {
+    fn library(&self) -> Library {
+        let root = self.config.lock().map(|c| c.library_dir()).unwrap_or_else(|_| lt_core::config::default_library_dir());
+        Library::new(root)
+    }
+}
+
+// ---------------- library commands ----------------
+
+#[derive(Serialize)]
+struct LibraryInfo {
+    root: String,
+    default_root: String,
+}
+
+#[derive(Serialize)]
+struct NoteView {
+    #[serde(flatten)]
+    note: library::Note,
+    html: String,
+    abs_path: String,
+}
+
+#[tauri::command]
+fn library_info(state: State<'_, AppState>) -> Result<LibraryInfo, String> {
+    let lib = state.library();
+    lib.ensure_root()?;
+    Ok(LibraryInfo {
+        root: lib.root().display().to_string(),
+        default_root: lt_core::config::default_library_dir().display().to_string(),
+    })
+}
+
+#[tauri::command]
+fn library_set_root(state: State<'_, AppState>, path: Option<String>) -> Result<String, String> {
+    let mut cfg = state.config.lock().map_err(|_| "config lock")?;
+    cfg.library_dir = path.filter(|p| !p.trim().is_empty()).map(PathBuf::from);
+    cfg.save()?;
+    let root = cfg.library_dir();
+    std::fs::create_dir_all(&root).map_err(|e| e.to_string())?;
+    Ok(root.display().to_string())
+}
+
+#[tauri::command]
+fn library_tree(state: State<'_, AppState>) -> Result<Node, String> {
+    state.library().tree()
+}
+
+fn note_view(lib: &Library, rel: &str) -> Result<NoteView, String> {
+    let note = lib.read(rel)?;
+    Ok(NoteView {
+        html: library::render_html(&note.body),
+        abs_path: lib.resolve(&note.path)?.display().to_string(),
+        note,
+    })
+}
+
+#[tauri::command]
+fn library_read(state: State<'_, AppState>, path: String) -> Result<NoteView, String> {
+    note_view(&state.library(), &path)
+}
+
+#[tauri::command]
+fn library_write(state: State<'_, AppState>, path: String, content: String) -> Result<NoteView, String> {
+    let lib = state.library();
+    lib.write(&path, &content)?;
+    note_view(&lib, &path)
+}
+
+#[tauri::command]
+fn library_mkdir(state: State<'_, AppState>, parent: String, name: String) -> Result<String, String> {
+    state.library().mkdir(&parent, &name)
+}
+
+#[tauri::command]
+fn library_rename(state: State<'_, AppState>, path: String, new_name: String) -> Result<String, String> {
+    state.library().rename(&path, &new_name)
+}
+
+#[tauri::command]
+fn library_move(state: State<'_, AppState>, path: String, dest: String) -> Result<String, String> {
+    state.library().move_to(&path, &dest)
+}
+
+#[tauri::command]
+fn library_delete(state: State<'_, AppState>, path: String) -> Result<(), String> {
+    state.library().delete(&path)
+}
+
+#[tauri::command]
+fn library_search(state: State<'_, AppState>, query: String) -> Result<Vec<SearchHit>, String> {
+    state.library().search(&query, 50)
+}
+
+#[tauri::command]
+fn library_abs(state: State<'_, AppState>, path: String) -> Result<String, String> {
+    Ok(state.library().resolve(&path)?.display().to_string())
 }
 
 #[derive(Deserialize)]
@@ -21,11 +122,15 @@ pub struct TranscribeRequest {
     pub formats: Vec<Format>,
     pub out_dir: Option<String>,
     pub use_gpu: bool,
+    /// Also save a Markdown note into this library folder ("" = root). None = don't.
+    #[serde(default)]
+    pub library_folder: Option<String>,
 }
 
 #[derive(Serialize)]
 pub struct TranscribeResponse {
     pub outputs: Vec<String>,
+    pub library_path: Option<String>,
     pub language: String,
     pub duration: f64,
     pub elapsed: f64,
@@ -115,7 +220,12 @@ fn run_job(app: &AppHandle, req: TranscribeRequest) -> Result<TranscribeResponse
         .engine
         .transcribe(&opts, st.cancel.clone(), sink)
         .map_err(|e| e.to_string())?;
+    let library_path = match &req.library_folder {
+        Some(folder) => Some(st.library().save_transcript(folder, &r, opts.translate)?),
+        None => None,
+    };
     Ok(TranscribeResponse {
+        library_path,
         outputs: r.outputs.iter().map(|p| p.display().to_string()).collect(),
         language: r.language,
         duration: r.duration,
@@ -140,13 +250,25 @@ pub fn run() {
         .manage(AppState {
             cancel: Arc::new(AtomicBool::new(false)),
             engine: Arc::new(Transcriber::new(lt_core::default_models_dir())),
+            config: Mutex::new(Config::load()),
         })
         .invoke_handler(tauri::generate_handler![
             system_info,
             list_models,
             download_model,
             cancel,
-            transcribe
+            transcribe,
+            library_info,
+            library_set_root,
+            library_tree,
+            library_read,
+            library_write,
+            library_mkdir,
+            library_rename,
+            library_move,
+            library_delete,
+            library_search,
+            library_abs
         ])
         .run(tauri::generate_context!())
         .expect("error while running Local Transcriber");

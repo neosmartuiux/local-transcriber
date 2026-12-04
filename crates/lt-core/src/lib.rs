@@ -3,11 +3,15 @@
 //! Pipeline: ffmpeg (decode any media to 16 kHz mono f32) -> whisper.cpp (Vulkan or CPU)
 //! -> TXT / SRT / VTT / JSON / MD writers.
 
+pub mod config;
 pub mod engine;
+pub mod library;
 pub mod models;
 pub mod output;
 
+pub use config::Config;
 pub use engine::{find_ffmpeg, thread_count, Event, Transcriber};
+pub use library::Library;
 pub use models::{default_models_dir, ModelInfo};
 pub use output::Format;
 

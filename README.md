@@ -9,7 +9,8 @@ Built with Rust + [Tauri 2](https://tauri.app) (uses Windows' built-in WebView2,
 - Drag & drop videos/audio (MP4, MKV, MOV, WEBM, AVI, MP3, WAV, M4A, FLAC, …) or browse; batch queue
 - Live transcript while it runs, progress bar, cancel
 - Export **TXT, SRT, VTT, JSON, Markdown** next to each file or to a folder you choose
-- **`lt` command line** and **MCP server** so scripts and AI agents (Claude, Cursor, …) can transcribe too
+- **Markdown Library**: every transcript can be filed as a `.md` note; organise notes into folders, search everything, and read or edit them as rendered Markdown
+- **`lt` command line** and **MCP server** so scripts and AI agents (Claude, Cursor, …) can transcribe and search your library too
 - 99 languages with auto-detect, plus *translate → English*
 - In-app model downloader (Tiny → Large v3); models are downloaded once and work offline after that
 - GPU (Vulkan: NVIDIA / AMD / Intel) or CPU
@@ -24,6 +25,17 @@ Speed on an RTX 2060 with *Large v3 Turbo (compact)*: about **16× real-time** (
 
 Models are stored in `%APPDATA%\diy.digitalproducts.transcriber\models` and shared by the app, the CLI and the MCP server.
 
+## Markdown Library
+
+Turn on **Save to Library** (on by default) and pick a folder. Each transcript is saved as a Markdown note with a front-matter header (source, language, duration, model) and timestamped paragraphs. The **Library** tab gives you:
+
+- a folder tree with note counts, plus **+ Folder**, **Rename**, **Move** and **Delete** (to the Recycle Bin)
+- full-text search across all notes with highlighted snippets (`Ctrl+F`)
+- a rendered Markdown viewer with metadata chips and **▶ Open source media**
+- an editor (`Ctrl+S` to save, `Esc` to cancel)
+
+The library is a plain folder (default `Documents\Local Transcriber`, change it with **Change**), so it also works with Obsidian, VS Code or any Markdown app.
+
 ## Command line (`lt`)
 
 The installer puts `lt.exe` on your PATH (open a new terminal after installing).
@@ -34,6 +46,11 @@ lt transcribe a.mp4 b.mkv -f srt,vtt,md -o subs
 lt transcribe talk.mp4 -l hi --translate     # Hindi speech -> English text
 lt transcribe clip.mp4 --print --no-files    # transcript to stdout only
 lt transcribe clip.mp4 --json --no-files -q  # machine-readable result for scripts/agents
+lt transcribe call.mp4 --library Clients/Acme   # also file a Markdown note in the Library
+lt library list
+lt library search "pricing"
+lt library read "Clients/Acme/call.md"
+lt library path                              # or: lt library set-path D:\Notes\Transcripts
 lt models list
 lt models download turbo                     # turbo = large-v3-turbo-q5_0 (recommended)
 lt doctor                                    # check ffmpeg, GPU, models
@@ -47,7 +64,10 @@ Formats: `txt`, `srt`, `vtt`, `json`, `md`. Progress goes to stderr; stdout stay
 
 | Tool | What it does |
 |---|---|
-| `transcribe` | `path` (absolute) plus optional `model`, `language`, `translate`, `formats`, `out_dir`, `include_segments`, `use_gpu`. Returns text, language, duration and written files. Sends progress notifications and supports cancellation. |
+| `transcribe` | `path` (absolute) plus optional `model`, `language`, `translate`, `formats`, `out_dir`, `include_segments`, `use_gpu`, `save_to_library`, `library_folder`. Returns text, language, duration and written files. Sends progress notifications and supports cancellation. |
+| `library_list` | Notes in the Markdown Library (optionally one `folder`) plus the folder list |
+| `library_search` | Full-text search with snippets |
+| `library_read` | One note's Markdown and metadata |
 | `list_models` | Catalogue, and which models are downloaded |
 | `download_model` | Fetch a model once (`"turbo"` recommended), with progress |
 | `system_info` | ffmpeg, GPU backend, threads, models folder |
@@ -100,11 +120,13 @@ crates/lt-core/     engine shared by everything
   engine.rs         ffmpeg decode -> whisper.cpp (Vulkan) with progress/segment events
   models.rs         model catalogue, aliases, downloader
   output.rs         TXT / SRT / VTT / JSON / MD writers
+  library.rs        Markdown library: tree, search, read/write, move, rename, trash (path-safe)
+  config.rs         shared settings (library location)
 crates/lt-cli/      `lt` binary
   main.rs           CLI (clap)
   mcp.rs            MCP stdio server (rmcp)
 src-tauri/          desktop app (Tauri commands -> lt-core)
-ui/                 desktop frontend (plain HTML/CSS/JS)
+ui/                 desktop frontend (plain HTML/CSS/JS; library.js = Library tab)
 scripts/build-cli.ps1   builds lt.exe as a Tauri sidecar (runs automatically)
 src-tauri/wix/path.wxs  adds the install folder to PATH
 ```
@@ -113,7 +135,7 @@ src-tauri/wix/path.wxs  adds the install folder to PATH
 
 - [x] Desktop app (v1.0)
 - [x] CLI + MCP server (v1.1)
-- [ ] Markdown library: organize transcripts into folders and read them as Markdown
+- [x] Markdown Library: folders, search, viewer and editor (v1.1)
 
 ## License
 

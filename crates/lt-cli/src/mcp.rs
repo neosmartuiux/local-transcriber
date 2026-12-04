@@ -39,6 +39,34 @@ pub struct TranscribeArgs {
     /// Use the GPU (Vulkan). Default true.
     #[serde(default)]
     pub use_gpu: Option<bool>,
+    /// Also save the transcript as a Markdown note in the user's Library. Default false.
+    #[serde(default)]
+    pub save_to_library: Option<bool>,
+    /// Library sub-folder for the note, e.g. "Meetings/2026" (created if missing). Default: library root.
+    #[serde(default)]
+    pub library_folder: Option<String>,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct LibraryListArgs {
+    /// Only notes inside this library folder (e.g. "Clients"). Default: all notes.
+    #[serde(default)]
+    pub folder: Option<String>,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct LibrarySearchArgs {
+    /// Words to look for (case-insensitive) in note titles, paths and text.
+    pub query: String,
+    /// Max results. Default 20.
+    #[serde(default)]
+    pub limit: Option<usize>,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct LibraryReadArgs {
+    /// Note path relative to the library, as returned by library_list / library_search (e.g. "Clients/call.md").
+    pub path: String,
 }
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
@@ -54,6 +82,11 @@ pub struct LtServer {
     busy: Arc<tokio::sync::Mutex<()>>,
     #[allow(dead_code)] // read by the #[tool_handler] macro
     tool_router: ToolRouter<Self>,
+}
+
+/// Re-read config on every call so a library moved in the desktop app is picked up.
+fn library() -> lt_core::Library {
+    lt_core::Library::new(lt_core::Config::load().library_dir())
 }
 
 fn text_result(v: serde_json::Value) -> CallToolResult {
@@ -146,6 +179,7 @@ impl LtServer {
             }
         });
 
+        let r_translate = opts.translate;
         let engine = self.engine.clone();
         let res = tokio::task::spawn_blocking(move || engine.transcribe(&opts, cancel, sink))
             .await
@@ -153,7 +187,17 @@ impl LtServer {
 
         match res {
             Ok(r) => {
+                let library_path = if args.save_to_library.unwrap_or(false) || args.library_folder.is_some() {
+                    let folder = args.library_folder.as_deref().unwrap_or("");
+                    match library().save_transcript(folder, &r, r_translate) {
+                        Ok(p) => Some(p),
+                        Err(e) => return Ok(tool_error(format!("Transcribed, but saving to the library failed: {e}"))),
+                    }
+                } else {
+                    None
+                };
                 let mut v = serde_json::json!({
+                    "library_path": library_path,
                     "source": r.source,
                     "language": r.language,
                     "duration_seconds": (r.duration * 10.0).round() / 10.0,
@@ -213,6 +257,44 @@ impl LtServer {
         }
     }
 
+    #[tool(description = "List the Markdown transcript notes in the user's Library (path relative to the library, title, last modified). Optionally limit to one folder.")]
+    async fn library_list(&self, Parameters(args): Parameters<LibraryListArgs>) -> Result<CallToolResult, McpError> {
+        let lib = library();
+        let notes = match lib.notes() {
+            Ok(n) => n,
+            Err(e) => return Ok(tool_error(e)),
+        };
+        let prefix = args.folder.as_deref().map(|f| f.trim_matches('/').to_string()).filter(|f| !f.is_empty());
+        let notes: Vec<_> = notes
+            .into_iter()
+            .filter(|n| prefix.as_ref().map_or(true, |p| n.path.starts_with(&format!("{p}/"))))
+            .map(|n| serde_json::json!({ "path": n.path, "title": n.title, "modified": n.modified }))
+            .collect();
+        Ok(text_result(serde_json::json!({
+            "library": lib.root(),
+            "folders": lib.folders().unwrap_or_default(),
+            "notes": notes,
+        })))
+    }
+
+    #[tool(description = "Full-text search across the user's transcript Library. Returns matching notes with a text snippet, best matches first.")]
+    async fn library_search(&self, Parameters(args): Parameters<LibrarySearchArgs>) -> Result<CallToolResult, McpError> {
+        match library().search(&args.query, args.limit.unwrap_or(20).clamp(1, 100)) {
+            Ok(hits) => Ok(text_result(serde_json::json!({ "query": args.query, "hits": hits }))),
+            Err(e) => Ok(tool_error(e)),
+        }
+    }
+
+    #[tool(description = "Read one transcript note from the Library as Markdown (with its metadata: source media, language, duration, model).")]
+    async fn library_read(&self, Parameters(args): Parameters<LibraryReadArgs>) -> Result<CallToolResult, McpError> {
+        match library().read(&args.path) {
+            Ok(n) => Ok(text_result(serde_json::json!({
+                "path": n.path, "title": n.title, "meta": n.meta, "markdown": n.body,
+            }))),
+            Err(e) => Ok(tool_error(e)),
+        }
+    }
+
     #[tool(description = "Check the transcriber setup: ffmpeg location, GPU backend, CPU threads and downloaded models.")]
     async fn system_info(&self) -> Result<CallToolResult, McpError> {
         let downloaded: Vec<_> = models::list(self.engine.models_dir())
@@ -239,7 +321,9 @@ impl ServerHandler for LtServer {
             .with_instructions(
                 "Offline speech-to-text for local video/audio files using Whisper on the user's GPU. \
                  Call `transcribe` with an absolute file path. If it reports a missing model, call \
-                 `download_model` with name \"turbo\" first. Pass `formats` (e.g. [\"srt\",\"md\"]) to also save files.",
+                 `download_model` with name \"turbo\" first. Pass `formats` (e.g. [\"srt\",\"md\"]) to also save files, \
+                 or `save_to_library: true` (+ optional `library_folder`) to file it in the user's Markdown Library. \
+                 Use `library_search` / `library_list` / `library_read` to find and read past transcripts.",
             )
     }
 }

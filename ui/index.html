@@ -18,10 +18,14 @@
           <p class="sub">Whisper on your own PC. Nothing leaves this machine.</p>
         </div>
       </div>
+      <nav class="tabs" role="tablist">
+        <button class="tab active" role="tab" data-view="transcribe" id="tabTranscribe">Transcribe</button>
+        <button class="tab" role="tab" data-view="library" id="tabLibrary">Library</button>
+      </nav>
       <div class="sysinfo" id="sysinfo">Checking system…</div>
     </header>
 
-    <main class="grid">
+    <main class="grid view" id="view-transcribe">
       <!-- Left: files -->
       <section class="panel files">
         <div class="dropzone" id="dropzone">
@@ -87,6 +91,11 @@
           </div>
         </label>
 
+        <label class="field">
+          <span class="toggle inline"><input type="checkbox" id="saveToLibrary" checked /> Save to Library (Markdown)</span>
+          <select id="libraryFolder" title="Library folder"></select>
+        </label>
+
         <label class="toggle">
           <input type="checkbox" id="useGpu" checked />
           <span>Use GPU (Vulkan)</span>
@@ -104,6 +113,7 @@
           <h2 id="previewTitle">Live transcript</h2>
           <div class="row">
             <button class="btn small ghost" id="copyText" disabled>Copy</button>
+            <button class="btn small ghost" id="openInLibrary" disabled>Open in Library</button>
             <button class="btn small ghost" id="openFolder" disabled>Show files</button>
           </div>
         </div>
@@ -114,8 +124,94 @@
         </div>
       </section>
     </main>
+
+    <!-- ================= Library ================= -->
+    <main class="library view hidden" id="view-library">
+      <aside class="panel lib-side">
+        <div class="lib-search">
+          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M15.5 14h-.8l-.3-.3A6.5 6.5 0 1 0 14 15.5l.3.3v.8l5 5 1.5-1.5-5-5Zm-6 0a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9Z"/></svg>
+          <input type="search" id="libSearch" placeholder="Search transcripts…  (Ctrl+F)" autocomplete="off" />
+        </div>
+        <div class="lib-tools">
+          <button class="btn small ghost" id="libNewFolder" title="New folder inside the selected folder">+ Folder</button>
+          <button class="btn small ghost" id="libRefresh" title="Refresh">Refresh</button>
+          <button class="btn small ghost" id="libOpenRoot" title="Open library folder in Explorer">Explorer</button>
+        </div>
+        <div class="tree" id="libTree" role="tree"></div>
+        <div class="lib-root">
+          <small class="muted" title="Library location"><span id="libRoot">…</span></small>
+          <button class="link" id="libChangeRoot">Change</button>
+        </div>
+      </aside>
+
+      <section class="panel lib-main">
+        <div class="lib-empty" id="libEmpty">
+          <svg viewBox="0 0 24 24" width="40" height="40" aria-hidden="true"><path fill="currentColor" d="M10 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-8l-2-2Z"/></svg>
+          <p><strong>Your transcripts live here</strong></p>
+          <p class="muted">Turn on “Save to Library” when transcribing, or drop .md files into the library folder. Pick a note on the left to read it.</p>
+        </div>
+
+        <div class="folder-view hidden" id="folderView">
+          <div class="note-head">
+            <div>
+              <p class="crumbs" id="folderCrumbs"></p>
+              <h2 class="note-title" id="folderTitle"></h2>
+            </div>
+            <div class="row wrap">
+              <button class="btn small ghost" id="folderRename">Rename</button>
+              <button class="btn small ghost" id="folderMove">Move</button>
+              <button class="btn small ghost danger" id="folderDelete">Delete</button>
+            </div>
+          </div>
+          <div class="cards" id="folderCards"></div>
+        </div>
+
+        <div class="note hidden" id="noteView">
+          <div class="note-head">
+            <div class="grow">
+              <p class="crumbs" id="noteCrumbs"></p>
+              <h2 class="note-title" id="noteTitle"></h2>
+              <div class="chips" id="noteChips"></div>
+            </div>
+            <div class="row wrap">
+              <button class="btn small" id="noteEdit">Edit</button>
+              <button class="btn small ghost" id="noteCopy">Copy</button>
+              <button class="btn small ghost" id="noteRename">Rename</button>
+              <button class="btn small ghost" id="noteMove">Move</button>
+              <button class="btn small ghost" id="noteReveal">Show file</button>
+              <button class="btn small ghost danger" id="noteDelete">Delete</button>
+            </div>
+          </div>
+          <article class="md" id="noteBody"></article>
+          <div class="editor hidden" id="noteEditorWrap">
+            <textarea id="noteEditor" spellcheck="true"></textarea>
+            <div class="row end">
+              <span class="muted small" id="editorHint">Ctrl+S to save · Esc to cancel</span>
+              <button class="btn small ghost" id="noteCancel">Cancel</button>
+              <button class="btn small primary-sm" id="noteSave">Save</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
   </div>
+
+  <!-- Generic modal (prompt / select / confirm) -->
+  <div class="modal-backdrop hidden" id="modal">
+    <form class="modal" id="modalForm">
+      <h3 id="modalTitle"></h3>
+      <p class="muted" id="modalText"></p>
+      <input type="text" id="modalInput" autocomplete="off" />
+      <select id="modalSelect"></select>
+      <div class="row end">
+        <button type="button" class="btn small ghost" id="modalCancel">Cancel</button>
+        <button type="submit" class="btn small primary-sm" id="modalOk">OK</button>
+      </div>
+    </form>
+  </div>
+
   <div class="toast hidden" id="toast"></div>
   <script src="main.js"></script>
+  <script src="library.js"></script>
 </body>
 </html>
