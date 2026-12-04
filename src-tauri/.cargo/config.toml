@@ -1,0 +1,4 @@
+# whisper.cpp's Vulkan shader generator breaks on paths with spaces,
+# so build artifacts live in a space-free folder.
+[build]
+target-dir = "C:/lt-build/target"

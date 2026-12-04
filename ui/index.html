@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Local Transcriber</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <span class="logo" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M12 15a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-2.08A7 7 0 0 0 19 12h-2Z"/></svg>
+        </span>
+        <div>
+          <h1>Local Transcriber</h1>
+          <p class="sub">Whisper on your own PC. Nothing leaves this machine.</p>
+        </div>
+      </div>
+      <div class="sysinfo" id="sysinfo">Checking system…</div>
+    </header>
+
+    <main class="grid">
+      <!-- Left: files -->
+      <section class="panel files">
+        <div class="dropzone" id="dropzone">
+          <svg viewBox="0 0 24 24" width="34" height="34" aria-hidden="true"><path fill="currentColor" d="M19 9h-4V3H9v6H5l7 7 7-7ZM5 18v2h14v-2H5Z"/></svg>
+          <p><strong>Drop videos or audio here</strong></p>
+          <p class="muted">MP4, MKV, MOV, WEBM, AVI, MP3, WAV, M4A, FLAC…</p>
+          <button class="btn" id="addFiles">Browse files</button>
+        </div>
+
+        <div class="queue-head">
+          <h2>Queue <span class="count" id="queueCount">0</span></h2>
+          <button class="link" id="clearDone">Clear finished</button>
+        </div>
+        <ul class="queue" id="queue">
+          <li class="empty">No files yet.</li>
+        </ul>
+      </section>
+
+      <!-- Middle: settings -->
+      <section class="panel settings">
+        <h2>Settings</h2>
+
+        <label class="field">
+          <span>Model</span>
+          <div class="row">
+            <select id="model"></select>
+            <button class="btn small" id="downloadModel">Download</button>
+          </div>
+          <div class="progress thin hidden" id="dlProgressWrap"><div class="bar" id="dlProgress"></div></div>
+          <small class="muted" id="modelHint"></small>
+        </label>
+
+        <label class="field">
+          <span>Spoken language</span>
+          <select id="language"></select>
+        </label>
+
+        <label class="field">
+          <span>Task</span>
+          <div class="seg" role="radiogroup">
+            <label><input type="radio" name="task" value="transcribe" checked /> Transcribe</label>
+            <label><input type="radio" name="task" value="translate" /> Translate → English</label>
+          </div>
+        </label>
+
+        <fieldset class="field">
+          <span>Output formats</span>
+          <div class="checks">
+            <label><input type="checkbox" value="txt" checked /> TXT</label>
+            <label><input type="checkbox" value="srt" checked /> SRT</label>
+            <label><input type="checkbox" value="vtt" /> VTT</label>
+            <label><input type="checkbox" value="json" /> JSON</label>
+          </div>
+        </fieldset>
+
+        <label class="field">
+          <span>Save to</span>
+          <div class="row">
+            <input type="text" id="outDir" placeholder="Same folder as each file" readonly />
+            <button class="btn small ghost" id="pickOut">Choose</button>
+            <button class="btn small ghost" id="resetOut" title="Use each file's folder">×</button>
+          </div>
+        </label>
+
+        <label class="toggle">
+          <input type="checkbox" id="useGpu" checked />
+          <span>Use GPU (Vulkan)</span>
+        </label>
+
+        <div class="actions">
+          <button class="btn primary" id="start">Start transcribing</button>
+          <button class="btn danger hidden" id="cancel">Cancel</button>
+        </div>
+      </section>
+
+      <!-- Right: preview -->
+      <section class="panel preview">
+        <div class="preview-head">
+          <h2 id="previewTitle">Live transcript</h2>
+          <div class="row">
+            <button class="btn small ghost" id="copyText" disabled>Copy</button>
+            <button class="btn small ghost" id="openFolder" disabled>Show files</button>
+          </div>
+        </div>
+        <div class="progress" id="jobProgressWrap"><div class="bar" id="jobProgress"></div></div>
+        <p class="stage muted" id="stage">Idle</p>
+        <div class="transcript" id="transcript">
+          <p class="muted">Segments show up here while they're transcribed.</p>
+        </div>
+      </section>
+    </main>
+  </div>
+  <div class="toast hidden" id="toast"></div>
+  <script src="main.js"></script>
+</body>
+</html>
