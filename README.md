@@ -106,7 +106,7 @@ npx tauri build    # MSI -> C:\lt-build\target\release\bundle\msi
 
 ### Build notes
 
-- Build output goes to `C:\lt-build` (set in `src-tauri/.cargo/config.toml`), because whisper.cpp's Vulkan shader step breaks on paths containing spaces.
+- Build output goes to `C:\lt-build` (set in `.cargo/config.toml`), because whisper.cpp's Vulkan shader step breaks on paths containing spaces.
 - whisper-rs uses bindgen 0.71, which mis-generates bindings with LLVM 23, so `build-env.ps1` points it at LLVM 18.
 - whisper-rs 0.15.1's `set_abort_callback_safe` reads its closure as the wrong type and always aborts, so `engine.rs` wires the raw abort callback to an `AtomicBool`.
 - Only the MSI bundle is enabled. Windows Defender flags Tauri's `nsis_tauri_utils` plugin, which the NSIS (.exe) installer needs.
