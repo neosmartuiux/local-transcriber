@@ -221,3 +221,9 @@ mark { background: color-mix(in srgb, var(--accent) 28%, transparent); color: in
 @media (max-width: 1050px) {
   .library { grid-template-columns: 240px 1fr; }
 }
+
+/* TinyASR language picker */
+.langs summary { cursor: pointer; }
+.langs small { display: block; margin: 6px 0; }
+.lang-list { max-height: 180px; overflow-y: auto; display: grid; gap: 4px; padding: 4px 0; }
+.lang-list label { display: flex; align-items: center; gap: 6px; }

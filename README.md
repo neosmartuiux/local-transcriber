@@ -1,66 +1,94 @@
 # Local Transcriber
 
-**Offline video & audio transcription for Windows.** Whisper runs on your own GPU, so nothing is uploaded anywhere.
+**Turn videos and audio into text on your own Windows PC.** Free, offline, and private: your files are never uploaded.
 
-Built with Rust + [Tauri 2](https://tauri.app) (uses Windows' built-in WebView2, not Electron), [whisper.cpp](https://github.com/ggml-org/whisper.cpp) accelerated with **Vulkan**, and a bundled ffmpeg.
+Drop in a file, press **Start transcribing**, and get text, subtitles or notes. It detects the language for you, works in English, Hindi and 70+ other languages, and doesn't need a graphics card.
 
-## Features
+## Get started in 3 steps
 
-- Drag & drop videos/audio (MP4, MKV, MOV, WEBM, AVI, MP3, WAV, M4A, FLAC, …), pick several files at once, or **add whole folders** (subfolders included, natural order: *Lesson 2* before *Lesson 10*); batch queue with "file 3 of 12" progress
-- Live transcript while it runs, progress bar, cancel
-- Export **TXT, SRT, VTT, JSON, Markdown** next to each file or to a folder you choose
-- **Markdown Library**: every transcript can be filed as a `.md` note; organise notes into folders, search everything, and read or edit them as rendered Markdown
-- **`lt` command line** and **MCP server** so scripts and AI agents (Claude, Cursor, …) can transcribe and search your library too
-- 99 languages with auto-detect, plus *translate → English*
-- In-app model downloader (Tiny → Large v3); models are downloaded once and work offline after that
-- GPU (Vulkan: NVIDIA / AMD / Intel) or CPU
+1. **Install.** Download the `.msi` from [Releases](../../releases/latest) and run it.
+2. **Download a model (once).** Open the app, keep **TinyASR** selected, and press **Download**. English and Hindi together are about 71 MB. After this, no internet is needed.
+3. **Transcribe.** Drag in your videos, audio files or a whole folder, then press **Start transcribing**. The text appears as it works.
 
-Speed on an RTX 2060 with *Large v3 Turbo (compact)*: about **16× real-time** (3 min of audio in about 12 s).
+Your transcript is saved next to the original file, and as a note in the app's **Library** tab.
 
-## Install
+## What you can do with it
 
-1. Download the `.msi` from [Releases](../../releases/latest) and run it.
-2. Open **Local Transcriber** and pick a model. Click **Download** once (recommended: *Large v3 Turbo (compact)*, 547 MB).
-3. Drop in files or folders (or use **Browse files** / **Add folder**), choose formats, then **Start transcribing**.
+| You want to… | Do this |
+|---|---|
+| Add subtitles to a video | Tick **SRT** (or **VTT** for the web) under *Output formats* |
+| Get plain text from a meeting or lecture | Tick **TXT** |
+| Do a whole course at once | **Add folder**. Subfolders are included and kept in order |
+| Search everything you've transcribed | Open the **Library** tab and type in the search box |
+| Turn Hindi speech into English text | Choose a **Whisper** model and **Translate → English** |
+| Let an AI assistant transcribe for you | See [MCP server](#mcp-server-for-ai-agents) |
 
-When you add a folder and choose a **Save to** folder or a Library folder, its subfolder structure is kept (`Course\Week 1\Lesson 2.srt`).
+It reads MP4, MKV, MOV, WEBM, AVI, MP3, WAV, M4A, FLAC and more, and writes TXT, SRT, VTT, JSON and Markdown.
 
-Models are stored in `%APPDATA%\diy.digitalproducts.transcriber\models` and shared by the app, the CLI and the MCP server.
+## Which model should I pick?
 
-## Markdown Library
+| | **TinyASR** (recommended) | **Whisper** |
+|---|---|---|
+| Download | About 30–40 MB per language group | 75 MB to 3 GB (recommended: 547 MB) |
+| Needs a graphics card | No | Works without one, but much slower |
+| Languages | 70+ | 99 |
+| Translate to English | No | Yes |
 
-Turn on **Save to Library** (on by default) and pick a folder. Each transcript is saved as a Markdown note with a front-matter header (source, language, duration, model) and timestamped paragraphs. The **Library** tab gives you:
+You can keep both. If you choose **Translate** while TinyASR is selected, the app uses your Whisper model for that job.
 
-- a folder tree with note counts, plus **+ Folder**, **Rename**, **Move** and **Delete** (to the Recycle Bin)
-- full-text search across all notes with highlighted snippets (`Ctrl+F`)
-- a rendered Markdown viewer with metadata chips and **▶ Open source media**
-- an editor (`Ctrl+S` to save, `Esc` to cancel)
+## Languages
 
-The library is a plain folder (default `Documents\Local Transcriber`, change it with **Change**), so it also works with Obsidian, VS Code or any Markdown app.
+With **Auto-detect**, you never pick a language per file. Open **Languages to detect** under the model and turn on the ones you use (English and Hindi to begin with), then press **Download** if the button appears.
+
+- **Turn on only what you need.** Similar languages, such as Hindi and Urdu, can be confused when both are on.
+- **Files that switch language** are handled: a clear stretch of English inside a Hindi recording is transcribed as English.
+- **Hindi mixed with English words** (Hinglish) goes to the Hindi model, which can write common English words in English letters.
+- **Hindi (Devanagari only)** is a separate choice meant for writing everything in Hindi script.
+
+## Good to know
+
+- **Accuracy varies.** Clear speech works best. Check names, numbers and anything important.
+- **TinyASR's published error rates** are about 8% of words for English and 10% for Hindi on the FLEURS benchmark ([full results](https://dkaraush.github.io/tinyasr/benchmark.html)).
+- **Where models are kept:** `%APPDATA%\diy.digitalproducts.transcriber\models`, shared by the app, the command line and the MCP server.
+- **When it goes online:** only to download a model you ask for.
+
+## The Library
+
+Turn on **Save to Library** (on by default) and pick a folder. Each transcript becomes a Markdown note with its source, language, duration and timestamps. In the **Library** tab you can:
+
+- organise notes into folders, rename, move and delete them (deleted notes go to the Recycle Bin)
+- search every note (`Ctrl+F`)
+- read, edit (`Ctrl+S` to save, `Esc` to cancel) and jump back to the original video with **▶ Open source media**
+
+The Library is an ordinary folder (`Documents\Local Transcriber`, or wherever you choose), so Obsidian, VS Code and other Markdown apps can open it too.
 
 ## Command line (`lt`)
 
 The installer puts `lt.exe` on your PATH (open a new terminal after installing).
 
 ```powershell
-lt transcribe interview.mp4                 # writes interview.txt + interview.srt next to it
-lt transcribe a.mp4 b.mkv -f srt,vtt,md -o subs
-lt transcribe D:\Lectures -f srt -o subs        # whole folder + subfolders (structure mirrored into subs)
-lt transcribe "D:\Lectures\Week 1\*.mp4"      # wildcards work in PowerShell too; --no-recurse to skip subfolders
-lt transcribe talk.mp4 -l hi --translate     # Hindi speech -> English text
+lt transcribe interview.mp4                  # writes interview.txt + interview.srt next to it
+lt transcribe D:\Lectures -f srt -o subs    # whole folder, same subfolder structure
+lt transcribe a.mp4 b.mkv -f srt,vtt,md      # several files and formats
+lt transcribe "D:\Lectures\Week 1\*.mp4"   # wildcards; --no-recurse to skip subfolders
+lt transcribe talk.mp4 -l hi                 # force a language instead of detecting it
+lt transcribe talk.mp4 -l hi --translate     # Hindi speech -> English text (Whisper)
 lt transcribe clip.mp4 --print --no-files    # transcript to stdout only
-lt transcribe clip.mp4 --json --no-files -q  # machine-readable result for scripts/agents
-lt transcribe call.mp4 --library Clients/Acme   # also file a Markdown note in the Library
-lt library list
+lt transcribe clip.mp4 --json --no-files -q  # machine-readable, for scripts and agents
+lt transcribe call.mp4 --library Clients/Acme   # also file a note in the Library
+
+lt models download tinyasr --languages en,hi    # TinyASR, and what auto-detect may choose
+lt models languages                          # every TinyASR language and its code
+lt models download turbo                     # recommended Whisper model
+lt models list
+
 lt library search "pricing"
 lt library read "Clients/Acme/call.md"
-lt library path                              # or: lt library set-path D:\Notes\Transcripts
-lt models list
-lt models download turbo                     # turbo = large-v3-turbo-q5_0 (recommended)
+lt library set-path D:\Notes\Transcripts
 lt doctor                                    # check ffmpeg, GPU, models
 ```
 
-Formats: `txt`, `srt`, `vtt`, `json`, `md`. Progress goes to stderr; stdout stays clean. Exit codes: `0` ok, `1` error, `130` cancelled (Ctrl+C).
+Without `-m`, `lt` uses TinyASR if it's downloaded, otherwise your Whisper model. Progress goes to stderr, so stdout stays clean. Exit codes: `0` ok, `1` error, `130` cancelled (Ctrl+C).
 
 ## MCP server (for AI agents)
 
@@ -73,7 +101,7 @@ Formats: `txt`, `srt`, `vtt`, `json`, `md`. Progress goes to stderr; stdout stay
 | `library_search` | Full-text search with snippets |
 | `library_read` | One note's Markdown and metadata |
 | `list_models` | Catalogue, and which models are downloaded |
-| `download_model` | Fetch a model once (`"turbo"` recommended), with progress |
+| `download_model` | Fetch a model once (`"tinyasr"` or `"turbo"`), with progress; optional `languages` for TinyASR |
 | `system_info` | ffmpeg, GPU backend, threads, models folder |
 
 **Claude Code**
@@ -117,32 +145,33 @@ npx tauri build    # MSI -> C:\lt-build\target\release\bundle\msi
 - `npx tauri build` first builds `lt.exe` (via `scripts/build-cli.ps1`) and bundles it next to the app with ffmpeg.
 - Quick engine test without the GUI: `cargo run -p lt-cli -- transcribe C:\path\video.mp4`.
 
-## Project layout
+## How it works
+
+ffmpeg turns any media file into 16 kHz audio, then one of two engines writes the text: [TinyASR](https://github.com/dkaraush/tinyasr) on the CPU, or [whisper.cpp](https://github.com/ggml-org/whisper.cpp) on the GPU through Vulkan. The app is Rust + [Tauri 2](https://tauri.app) and uses Windows' built-in WebView2.
 
 ```
 crates/lt-core/     engine shared by everything
-  engine.rs         ffmpeg decode -> whisper.cpp (Vulkan) with progress/segment events
-  models.rs         model catalogue, aliases, downloader
+  engine.rs         ffmpeg decode -> TinyASR or whisper.cpp, with progress/segment events
+  tiny.rs           TinyASR: language detection, switching, subtitle lines
+  tiny_models.rs    TinyASR languages and checksummed downloads
+  models.rs         model catalogue, aliases, Whisper downloader
   output.rs         TXT / SRT / VTT / JSON / MD writers
   media.rs          folder/wildcard expansion, natural sort
   library.rs        Markdown library: tree, search, read/write, move, rename, trash (path-safe)
-  config.rs         shared settings (library location)
-crates/lt-cli/      `lt` binary
-  main.rs           CLI (clap)
-  mcp.rs            MCP stdio server (rmcp)
+  config.rs         shared settings (library location, TinyASR languages)
+crates/lt-cli/      `lt` binary: main.rs (CLI), mcp.rs (MCP stdio server)
 src-tauri/          desktop app (Tauri commands -> lt-core)
 ui/                 desktop frontend (plain HTML/CSS/JS; library.js = Library tab)
-scripts/build-cli.ps1   builds lt.exe as a Tauri sidecar (runs automatically)
-src-tauri/wix/path.wxs  adds the install folder to PATH
+vendor/tinyasr/     TinyASR library source (unmodified)
 ```
 
 ## Roadmap
 
-- [x] Desktop app (v1.0)
-- [x] CLI + MCP server (v1.1)
-- [x] Markdown Library: folders, search, viewer and editor (v1.1)
-- [x] Folder & batch import (v1.2)
+- [x] Desktop app, CLI, MCP server, Markdown Library, folder import (v1.0–1.2)
+- [x] TinyASR engine with automatic language detection
+- [ ] Dictation: hold a hotkey, speak, and the text is typed where your cursor is
+- [ ] macOS
 
 ## License
 
-MIT. See [LICENSE](LICENSE) and [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) (FFmpeg in the installer is GPL-3.0).
+[GPL-3.0-or-later](LICENSE), because the app includes TinyASR, which is under that license. If you pass the app on, you must offer its source code under the same terms. Code up to v1.2.0 was released under [MIT](LICENSE-MIT). See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) for everything else.

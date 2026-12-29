@@ -7,7 +7,7 @@ use std::time::Instant;
 
 use whisper_rs::{FullParams, SamplingStrategy, WhisperContext, WhisperContextParameters};
 
-use crate::{models, output, Error, Result, Segment, TranscribeOptions, TranscribeResult};
+use crate::{models, output, tiny_models, Config, Error, Result, Segment, TranscribeOptions, TranscribeResult};
 
 const SAMPLE_RATE: f64 = 16_000.0;
 
@@ -124,11 +124,12 @@ pub fn decode_audio(path: &Path, cancel: &AtomicBool) -> Result<Vec<f32>> {
 pub struct Transcriber {
     models_dir: PathBuf,
     cache: Mutex<Option<(PathBuf, bool, Arc<WhisperContext>)>>,
+    tiny: crate::tiny::Tiny,
 }
 
 impl Transcriber {
     pub fn new(models_dir: PathBuf) -> Self {
-        Self { models_dir, cache: Mutex::new(None) }
+        Self { models_dir, cache: Mutex::new(None), tiny: Default::default() }
     }
 
     pub fn models_dir(&self) -> &Path {
@@ -170,7 +171,14 @@ impl Transcriber {
         events: EventSink,
     ) -> Result<TranscribeResult> {
         let started = Instant::now();
-        let model = models::resolve(&opts.model)?.to_string();
+        let mut model = match opts.model.trim() {
+            "" | "default" => models::default_model(&self.models_dir),
+            m => models::resolve(m)?,
+        };
+        if opts.translate && model == tiny_models::NAME {
+            model = models::downloaded_whisper(&self.models_dir)
+                .ok_or("TinyASR can't translate. Download a Whisper model for that (recommended: turbo).")?;
+        }
         let emit = |percent: f64, stage: &str| {
             events(Event::Progress { percent, stage: stage.to_string() })
         };
@@ -180,7 +188,37 @@ impl Transcriber {
         let duration = audio.len() as f64 / SAMPLE_RATE;
 
         emit(4.0, "Loading model…");
-        let ctx = self.load(&model, opts.use_gpu)?;
+        let (language, segments) = if model == tiny_models::NAME {
+            let enabled = Config::load().tinyasr_languages();
+            self.tiny.transcribe(&self.models_dir, &audio, opts.language.trim(), &enabled, &cancel, &events)?
+        } else {
+            self.whisper(model, opts, &audio, &cancel, &events)?
+        };
+
+        let mut result = TranscribeResult {
+            source: opts.path.clone(),
+            model: model.to_string(),
+            language,
+            duration,
+            elapsed: 0.0,
+            segments,
+            outputs: vec![],
+        };
+        emit(99.0, "Saving files…");
+        result.outputs = output::write_all(&result, &opts.formats, opts.out_dir.as_deref(), opts.translate)?;
+        result.elapsed = started.elapsed().as_secs_f64();
+        Ok(result)
+    }
+
+    fn whisper(
+        &self,
+        model: &str,
+        opts: &TranscribeOptions,
+        audio: &[f32],
+        cancel: &Arc<AtomicBool>,
+        events: &EventSink,
+    ) -> Result<(String, Vec<Segment>)> {
+        let ctx = self.load(model, opts.use_gpu)?;
         if cancel.load(Ordering::SeqCst) {
             return Err(Error::Cancelled);
         }
@@ -225,11 +263,11 @@ impl Transcriber {
         }
         unsafe {
             params.set_abort_callback(Some(abort_trampoline));
-            params.set_abort_callback_user_data(Arc::as_ptr(&cancel) as *mut std::ffi::c_void);
+            params.set_abort_callback_user_data(Arc::as_ptr(cancel) as *mut std::ffi::c_void);
         }
 
-        emit(5.0, "Transcribing…");
-        let res = state.full(params, &audio);
+        events(Event::Progress { percent: 5.0, stage: "Transcribing…".into() });
+        let res = state.full(params, audio);
         if cancel.load(Ordering::SeqCst) {
             return Err(Error::Cancelled);
         }
@@ -255,19 +293,6 @@ impl Transcriber {
         } else {
             lang
         };
-
-        let mut result = TranscribeResult {
-            source: opts.path.clone(),
-            model,
-            language,
-            duration,
-            elapsed: 0.0,
-            segments,
-            outputs: vec![],
-        };
-        emit(99.0, "Saving files…");
-        result.outputs = output::write_all(&result, &opts.formats, opts.out_dir.as_deref(), opts.translate)?;
-        result.elapsed = started.elapsed().as_secs_f64();
-        Ok(result)
+        Ok((language, segments))
     }
 }

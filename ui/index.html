@@ -15,7 +15,7 @@
         </span>
         <div>
           <h1>Local Transcriber</h1>
-          <p class="sub">Whisper on your own PC. Nothing leaves this machine.</p>
+          <p class="sub">Runs on your own PC. Nothing leaves this machine.</p>
         </div>
       </div>
       <nav class="tabs" role="tablist">
@@ -64,6 +64,12 @@
           <small class="muted" id="modelHint"></small>
         </label>
 
+        <details class="field langs hidden" id="tinyLangs">
+          <summary>Languages to detect: <b id="tinyLangsSummary"></b></summary>
+          <small class="muted">Turn on only what you use. Fewer languages means better detection and a smaller download.</small>
+          <div class="lang-list" id="tinyLangsList"></div>
+        </details>
+
         <label class="field">
           <span>Spoken language</span>
           <select id="language"></select>
@@ -104,7 +110,7 @@
 
         <label class="toggle">
           <input type="checkbox" id="useGpu" checked />
-          <span>Use GPU (Vulkan)</span>
+          <span id="useGpuLabel">Use GPU (Vulkan)</span>
         </label>
 
         <div class="actions">

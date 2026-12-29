@@ -3,7 +3,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use lt_core::library::{self, Library, Node, SearchHit};
-use lt_core::{models, Config, Event, Format, TranscribeOptions, Transcriber};
+use lt_core::{models, tiny_models, Config, Event, Format, TranscribeOptions, Transcriber};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State};
 
@@ -192,6 +192,20 @@ fn list_models(state: State<'_, AppState>) -> Vec<lt_core::ModelInfo> {
 }
 
 #[tauri::command]
+fn tinyasr_languages(state: State<'_, AppState>) -> Result<Vec<tiny_models::Language>, String> {
+    let cfg = state.config.lock().map_err(|_| "config lock")?;
+    Ok(tiny_models::languages(state.engine.models_dir(), &cfg.tinyasr_languages()))
+}
+
+#[tauri::command]
+fn set_tinyasr_languages(state: State<'_, AppState>, codes: Vec<String>) -> Result<(), String> {
+    let codes = tiny_models::clean_languages(&codes)?;
+    let mut cfg = state.config.lock().map_err(|_| "config lock")?;
+    cfg.tinyasr_languages = codes;
+    cfg.save()
+}
+
+#[tauri::command]
 async fn download_model(app: AppHandle, name: String) -> Result<(), String> {
     let dir = app.state::<AppState>().engine.models_dir().to_path_buf();
     let n = name.clone();
@@ -276,6 +290,8 @@ pub fn run() {
             system_info,
             list_models,
             download_model,
+            tinyasr_languages,
+            set_tinyasr_languages,
             cancel,
             transcribe,
             library_info,

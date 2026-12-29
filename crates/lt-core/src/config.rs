@@ -12,6 +12,9 @@ pub struct Config {
     /// Root folder of the Markdown library. None = default (Documents\Local Transcriber).
     #[serde(default)]
     pub library_dir: Option<PathBuf>,
+    /// Languages TinyASR's auto-detection chooses between. Empty = the defaults.
+    #[serde(default)]
+    pub tinyasr_languages: Vec<String>,
 }
 
 fn config_path() -> PathBuf {
@@ -43,6 +46,11 @@ impl Config {
         }
         let json = serde_json::to_string_pretty(self).map_err(|e| e.to_string())?;
         std::fs::write(&p, json).map_err(|e| e.to_string())
+    }
+
+    /// Languages TinyASR may detect.
+    pub fn tinyasr_languages(&self) -> Vec<String> {
+        crate::tiny_models::clean_languages(&self.tinyasr_languages).unwrap_or_else(|_| crate::tiny_models::default_languages())
     }
 
     /// Effective library root (`LT_LIBRARY_DIR` env var wins, then config, then default).

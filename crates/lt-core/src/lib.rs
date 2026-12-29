@@ -1,6 +1,6 @@
 //! Local Transcriber core engine, shared by the desktop app, the `lt` CLI and the MCP server.
 //!
-//! Pipeline: ffmpeg (decode any media to 16 kHz mono f32) -> whisper.cpp (Vulkan or CPU)
+//! Pipeline: ffmpeg (decode any media to 16 kHz mono f32) -> tinyasr (CPU) or whisper.cpp (Vulkan or CPU)
 //! -> TXT / SRT / VTT / JSON / MD writers.
 
 pub mod config;
@@ -9,6 +9,8 @@ pub mod library;
 pub mod media;
 pub mod models;
 pub mod output;
+pub mod tiny;
+pub mod tiny_models;
 
 pub use config::Config;
 pub use engine::{find_ffmpeg, thread_count, Event, Transcriber};
@@ -24,7 +26,7 @@ use std::path::PathBuf;
 pub struct TranscribeOptions {
     /// Media file (video or audio).
     pub path: PathBuf,
-    /// Model name from the catalogue (or alias like "turbo").
+    /// Model name from the catalogue (or alias like "turbo"). "" or "default" = [`models::default_model`].
     pub model: String,
     /// ISO code ("en", "hi", ...) or "auto".
     #[serde(default = "auto")]

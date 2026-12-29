@@ -41,6 +41,6 @@
       "icons/icon.ico"
     ],
     "shortDescription": "Offline video & audio transcription",
-    "longDescription": "Transcribe video and audio files on your own PC with Whisper. No cloud, no upload."
+    "longDescription": "Transcribe video and audio files on your own PC. No cloud, no upload."
   }
 }

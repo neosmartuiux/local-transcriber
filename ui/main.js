@@ -18,7 +18,10 @@ const LANGS = [
   ["sw","Swahili"]
 ];
 
+const TINY = "tinyasr";
+
 const state = {
+  tinyLangs: [],     // {code, name, enabled, downloaded, pack}
   jobs: [],          // {id, path, name, status, percent, segments:[], outputs:[], error}
   selected: null,
   running: false,
@@ -61,7 +64,7 @@ function loadSettings() {
   try {
     const s = JSON.parse(localStorage.getItem("lt-settings") || "null");
     if (!s) return;
-    if (s.language) $("language").value = s.language;
+    state.savedLanguage = s.language;
     document.querySelector(`input[name=task][value=${s.translate ? "translate" : "transcribe"}]`).checked = true;
     if (Array.isArray(s.formats)) document.querySelectorAll(".checks input").forEach((c) => (c.checked = s.formats.includes(c.value)));
     if (s.out_dir) $("outDir").value = s.out_dir;
@@ -74,15 +77,45 @@ function loadSettings() {
 
 // ---------- models ----------
 async function refreshModels(keep) {
-  state.models = await invoke("list_models");
+  [state.models, state.tinyLangs] = await Promise.all([invoke("list_models"), invoke("tinyasr_languages")]);
   const sel = $("model");
   const current = keep || sel.value || state.savedModel;
   sel.innerHTML = state.models
     .map((m) => `<option value="${m.name}">${m.label} · ${m.size_mb >= 1000 ? (m.size_mb / 1000).toFixed(1) + " GB" : m.size_mb + " MB"}${m.downloaded ? " ✓" : ""}</option>`)
     .join("");
-  const fallback = state.models.find((m) => m.downloaded)?.name || "large-v3-turbo-q5_0";
+  const fallback = state.models.find((m) => m.downloaded)?.name || TINY;
   sel.value = state.models.some((m) => m.name === current) ? current : fallback;
   updateModelHint();
+  renderTinyLangs();
+  renderLanguages();
+}
+// The language menu follows the model: TinyASR and Whisper know different languages.
+function renderLanguages() {
+  const tiny = $("model").value === TINY;
+  const sel = $("language");
+  const want = sel.value || state.savedLanguage || "auto";
+  const list = tiny
+    ? [["auto", "Auto-detect"], ...state.tinyLangs.filter((l) => l.enabled || l.downloaded).map((l) => [l.code, l.name])]
+    : LANGS;
+  sel.innerHTML = list.map(([v, l]) => `<option value="${v}">${esc(l)}</option>`).join("");
+  sel.value = list.some(([v]) => v === want) ? want : "auto";
+  $("tinyLangs").classList.toggle("hidden", !tiny);
+  $("useGpuLabel").textContent = tiny ? "Use GPU (Whisper models only)" : "Use GPU (Vulkan)";
+}
+function renderTinyLangs() {
+  const on = state.tinyLangs.filter((l) => l.enabled);
+  $("tinyLangsSummary").textContent = on.length > 3 ? `${on.length} languages` : on.map((l) => l.name).join(", ");
+  $("tinyLangsList").innerHTML = state.tinyLangs
+    .map((l) => `<label><input type="checkbox" value="${l.code}"${l.enabled ? " checked" : ""} /> ${esc(l.name)}${l.downloaded ? " ✓" : ""}</label>`)
+    .join("");
+}
+async function changeTinyLangs() {
+  const codes = [...document.querySelectorAll("#tinyLangsList input:checked")].map((c) => c.value);
+  try { await invoke("set_tinyasr_languages", { codes }); }
+  catch (e) { toast(String(e), true); }
+  const top = $("tinyLangsList").scrollTop;
+  await refreshModels(TINY);
+  $("tinyLangsList").scrollTop = top;
 }
 function updateModelHint() {
   const m = state.models.find((x) => x.name === $("model").value);
@@ -193,7 +226,10 @@ async function startAll() {
   if (state.running) return;
   const s = settings();
   const model = state.models.find((m) => m.name === s.model);
-  if (!model?.downloaded) { toast("Download the selected model first.", true); return; }
+  if (s.translate && s.model === TINY && !state.models.some((m) => m.name !== TINY && m.downloaded)) {
+    toast("TinyASR can't translate. Pick a Whisper model and download it first.", true); return;
+  }
+  if (!model?.downloaded && !(s.translate && s.model === TINY)) { toast("Download the selected model first.", true); return; }
   if (!s.formats.length) { toast("Pick at least one output format.", true); return; }
   const pending = state.jobs.filter((j) => j.status === "queued" || j.status === "error" || j.status === "cancelled");
   if (!pending.length) { toast("Add some files first."); return; }
@@ -238,6 +274,7 @@ function setRunningUi(on) {
   $("start").classList.toggle("hidden", on);
   $("cancel").classList.toggle("hidden", !on);
   for (const id of ["model", "language", "downloadModel", "pickOut", "resetOut", "useGpu", "saveToLibrary", "libraryFolder", "clearAll"]) $(id).disabled = on;
+  document.querySelectorAll("#tinyLangsList input").forEach((c) => (c.disabled = on));
 }
 
 // ---------- events from Rust ----------
@@ -270,7 +307,6 @@ listen("download-progress", ({ payload }) => {
 
 // ---------- wiring ----------
 async function init() {
-  $("language").innerHTML = LANGS.map(([v, l]) => `<option value="${v}">${l}</option>`).join("");
   loadSettings();
   await refreshModels();
 
@@ -279,8 +315,9 @@ async function init() {
     if (!i.ffmpeg) toast("ffmpeg not found. Video decoding won't work.", true);
   });
 
-  $("model").addEventListener("change", () => { updateModelHint(); saveSettings(); });
-  for (const el of document.querySelectorAll(".settings input, .settings select")) el.addEventListener("change", saveSettings);
+  $("model").addEventListener("change", () => { updateModelHint(); renderLanguages(); saveSettings(); });
+  $("tinyLangsList").addEventListener("change", changeTinyLangs);
+  for (const el of document.querySelectorAll(".settings > :not(.langs) input, .settings select")) el.addEventListener("change", saveSettings);
   $("downloadModel").addEventListener("click", downloadModel);
 
   $("addFiles").addEventListener("click", async () => {

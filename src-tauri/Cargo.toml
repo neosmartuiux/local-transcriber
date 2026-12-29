@@ -1,6 +1,6 @@
 [package]
 name = "local-transcriber"
-description = "Offline video & audio transcription with Whisper"
+description = "Offline video & audio transcription"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

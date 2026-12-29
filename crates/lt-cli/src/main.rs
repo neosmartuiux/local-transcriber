@@ -9,14 +9,14 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use clap::{Parser, Subcommand};
-use lt_core::{models, Config, Event, Format, Library, TranscribeOptions, Transcriber};
+use lt_core::{models, tiny_models, Config, Event, Format, Library, TranscribeOptions, Transcriber};
 
 #[derive(Parser)]
 #[command(
     name = "lt",
     version,
-    about = "Local Transcriber: offline video & audio transcription with Whisper (GPU via Vulkan)",
-    after_help = "Examples:\n  lt transcribe interview.mp4\n  lt transcribe *.mp4 -f srt,md -o subs\n  lt transcribe D:\\Lectures --library Lectures   (whole folder)\n  lt transcribe talk.mkv --print --no-files\n  lt transcribe call.mp4 --library Clients/Acme\n  lt library search \"pricing\"\n  lt models download turbo\n  lt mcp            (run as an MCP server for AI agents)"
+    about = "Local Transcriber: offline video & audio transcription with TinyASR (CPU) or Whisper (GPU via Vulkan)",
+    after_help = "Examples:\n  lt transcribe interview.mp4\n  lt transcribe *.mp4 -f srt,md -o subs\n  lt transcribe D:\\Lectures --library Lectures   (whole folder)\n  lt transcribe talk.mkv --print --no-files\n  lt transcribe call.mp4 --library Clients/Acme\n  lt library search \"pricing\"\n  lt models download tinyasr --languages en,hi\n  lt models download turbo\n  lt mcp            (run as an MCP server for AI agents)"
 )]
 struct Cli {
     #[command(subcommand)]
@@ -34,13 +34,13 @@ enum Cmd {
         /// Don't look inside subfolders of the folders given
         #[arg(long)]
         no_recurse: bool,
-        /// Model name or alias (turbo = large-v3-turbo-q5_0)
-        #[arg(short, long, default_value = "turbo")]
+        /// tinyasr, or a Whisper model (turbo = large-v3-turbo-q5_0). Default: tinyasr if downloaded, else your Whisper model
+        #[arg(short, long, default_value = "default")]
         model: String,
         /// Spoken language code (en, hi, es, ...) or auto
         #[arg(short, long, default_value = "auto")]
         language: String,
-        /// Translate speech to English
+        /// Translate speech to English (always uses a Whisper model)
         #[arg(long)]
         translate: bool,
         /// Output formats, comma separated: txt,srt,vtt,json,md
@@ -68,7 +68,7 @@ enum Cmd {
         #[arg(short, long)]
         quiet: bool,
     },
-    /// List or download Whisper models
+    /// List or download speech models
     Models {
         #[command(subcommand)]
         cmd: ModelsCmd,
@@ -92,8 +92,18 @@ enum ModelsCmd {
         #[arg(long)]
         json: bool,
     },
-    /// Download a model (e.g. turbo, small, large-v3)
-    Download { name: String },
+    /// Download a model (tinyasr, turbo, small, large-v3, ...)
+    Download {
+        name: String,
+        /// TinyASR only: languages auto-detect may choose between, e.g. en,hi,ta (replaces the current choice)
+        #[arg(short, long, value_delimiter = ',')]
+        languages: Vec<String>,
+    },
+    /// Show TinyASR's languages (● = auto-detect may choose it, ✓ = downloaded)
+    Languages {
+        #[arg(long)]
+        json: bool,
+    },
     /// Print the models folder
     Path,
 }
@@ -152,7 +162,7 @@ async fn run(cli: Cli) -> ExitCode {
                 Some(p) => println!("ffmpeg:  {}", p.display()),
                 None => println!("ffmpeg:  NOT FOUND (put ffmpeg.exe next to lt.exe or on PATH)"),
             }
-            println!("gpu:     Vulkan (whisper.cpp); use --cpu to disable");
+            println!("gpu:     Vulkan, for Whisper models (--cpu to disable). TinyASR always runs on the CPU");
             println!("threads: {}", lt_core::thread_count());
             println!("models:  {}", models_dir.display());
             for m in models::list(&models_dir).iter().filter(|m| m.downloaded) {
@@ -388,11 +398,39 @@ async fn models_cmd(cmd: ModelsCmd, dir: &std::path::Path) -> ExitCode {
                     let mark = if m.downloaded { "✓" } else { " " };
                     println!("{mark} {:<22} {:>5} MB  {}", m.name, m.size_mb, m.note);
                 }
-                println!("\nDownload with: lt models download <name>   (alias: turbo)");
+                println!("\nDownload with: lt models download <name>   (turbo = {})", models::DEFAULT_WHISPER);
+                println!("TinyASR languages: lt models languages");
             }
             ExitCode::SUCCESS
         }
-        ModelsCmd::Download { name } => {
+        ModelsCmd::Languages { json } => {
+            let list = tiny_models::languages(dir, &Config::load().tinyasr_languages());
+            if json {
+                println!("{}", serde_json::to_string_pretty(&list).unwrap_or_default());
+            } else {
+                for l in list {
+                    println!("{} {} {:<12} {}", if l.enabled { "●" } else { " " }, if l.downloaded { "✓" } else { " " }, l.code, l.name);
+                }
+                println!("\nChoose with: lt models download tinyasr --languages en,hi");
+            }
+            ExitCode::SUCCESS
+        }
+        ModelsCmd::Download { name, languages } => {
+            if !languages.is_empty() {
+                let saved = match models::resolve(&name) {
+                    Ok(tiny_models::NAME) => tiny_models::clean_languages(&languages).and_then(|l| {
+                        let mut cfg = Config::load();
+                        cfg.tinyasr_languages = l;
+                        cfg.save()
+                    }),
+                    Ok(_) => Err("--languages is only for tinyasr (Whisper models know all their languages).".into()),
+                    Err(e) => Err(e),
+                };
+                if let Err(e) = saved {
+                    eprintln!("{e}");
+                    return ExitCode::FAILURE;
+                }
+            }
             let show = std::io::stderr().is_terminal();
             let res = models::download(dir, &name, |got, total| {
                 if show && total > 0 {
