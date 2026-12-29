@@ -1,4 +1,6 @@
-﻿use std::path::PathBuf;
+﻿mod dictation;
+
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -280,6 +282,20 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(|app, _, event| {
+                    if event.state() == tauri_plugin_global_shortcut::ShortcutState::Pressed {
+                        dictation::toggle(app);
+                    }
+                })
+                .build(),
+        )
+        .manage(dictation::Dictation::default())
+        .setup(|app| {
+            dictation::register_hotkey(app.handle());
+            Ok(())
+        })
         .manage(AppState {
             cancel: Arc::new(AtomicBool::new(false)),
             engine: Arc::new(Transcriber::new(lt_core::default_models_dir())),
@@ -304,7 +320,13 @@ pub fn run() {
             library_move,
             library_delete,
             library_search,
-            library_abs
+            library_abs,
+            dictation::dictation_info,
+            dictation::dictation_start,
+            dictation::dictation_stop,
+            dictation::dictation_set_mic,
+            dictation::dictation_set_hotkey,
+            dictation::library_save_text
         ])
         .run(tauri::generate_context!())
         .expect("error while running Local Transcriber");

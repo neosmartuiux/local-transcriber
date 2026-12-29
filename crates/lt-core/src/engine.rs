@@ -163,6 +163,11 @@ impl Transcriber {
         Ok(ctx)
     }
 
+    /// Live dictation (blocking), always with TinyASR. See [`crate::tiny::Tiny::dictate`].
+    pub fn dictate(&self, audio: std::sync::mpsc::Receiver<Vec<f32>>, on: &mut dyn FnMut(crate::Dictated)) -> Result<()> {
+        self.tiny.dictate(&self.models_dir, &Config::load().tinyasr_languages(), audio, on)
+    }
+
     /// Run one job (blocking). Call from a worker thread.
     pub fn transcribe(
         &self,

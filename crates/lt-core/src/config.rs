@@ -15,6 +15,12 @@ pub struct Config {
     /// Languages TinyASR's auto-detection chooses between. Empty = the defaults.
     #[serde(default)]
     pub tinyasr_languages: Vec<String>,
+    /// Global dictation hotkey, e.g. "Ctrl+Alt+Space". None = the default, "" = off.
+    #[serde(default)]
+    pub dictation_hotkey: Option<String>,
+    /// Microphone for dictation. None = the system default.
+    #[serde(default)]
+    pub dictation_mic: Option<String>,
 }
 
 fn config_path() -> PathBuf {

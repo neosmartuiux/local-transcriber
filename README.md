@@ -1,6 +1,6 @@
 # Local Transcriber
 
-**Turn videos and audio into text on your own Windows PC.** Free, offline, and private: your files are never uploaded.
+**Turn videos, audio and your own voice into text on your Windows PC.** Free, offline, and private: your files are never uploaded.
 
 Drop in a file, press **Start transcribing**, and get text, subtitles or notes. It detects the language for you, works in English, Hindi and 70+ other languages, and doesn't need a graphics card.
 
@@ -19,11 +19,23 @@ Your transcript is saved next to the original file, and as a note in the app's *
 | Add subtitles to a video | Tick **SRT** (or **VTT** for the web) under *Output formats* |
 | Get plain text from a meeting or lecture | Tick **TXT** |
 | Do a whole course at once | **Add folder**. Subfolders are included and kept in order |
+| Write by speaking | Use the **Dictate** tab, or the hotkey in any app |
 | Search everything you've transcribed | Open the **Library** tab and type in the search box |
 | Turn Hindi speech into English text | Choose a **Whisper** model and **Translate → English** |
 | Let an AI assistant transcribe for you | See [MCP server](#mcp-server-for-ai-agents) |
 
 It reads MP4, MKV, MOV, WEBM, AVI, MP3, WAV, M4A, FLAC and more, and writes TXT, SRT, VTT, JSON and Markdown.
+
+## Dictation: speak instead of typing
+
+Open the **Dictate** tab, press **Start recording** and talk. Each sentence appears when you pause, and you can correct it, copy it or save it to the Library.
+
+**To dictate into any other app** (Word, WhatsApp, your browser): click where the text should go, press **Ctrl + Alt + Space**, and speak. Press it again to stop. A high beep means it's listening, a low one means it has stopped. The app has to be open, and you can change the keys in the Dictate tab.
+
+- It notices the language by itself, and checks again after each pause. To switch language, pause for a moment first.
+- Mixed Hindi and English in one sentence is written by the Hindi model.
+- Dictation always uses TinyASR and never leaves your PC.
+- It can't type into apps that run as administrator, unless Local Transcriber does too.
 
 ## Which model should I pick?
 
@@ -154,14 +166,17 @@ crates/lt-core/     engine shared by everything
   engine.rs         ffmpeg decode -> TinyASR or whisper.cpp, with progress/segment events
   tiny.rs           TinyASR: language detection, switching, subtitle lines
   tiny_models.rs    TinyASR languages and checksummed downloads
+  dictate.rs        live dictation: language after each pause, sentences as they finish
+  resample.rs       microphone rate -> 16 kHz
   models.rs         model catalogue, aliases, Whisper downloader
   output.rs         TXT / SRT / VTT / JSON / MD writers
   media.rs          folder/wildcard expansion, natural sort
   library.rs        Markdown library: tree, search, read/write, move, rename, trash (path-safe)
   config.rs         shared settings (library location, TinyASR languages)
 crates/lt-cli/      `lt` binary: main.rs (CLI), mcp.rs (MCP stdio server)
+crates/lt-desktop/  microphone, typing into other apps, beeps
 src-tauri/          desktop app (Tauri commands -> lt-core)
-ui/                 desktop frontend (plain HTML/CSS/JS; library.js = Library tab)
+ui/                 desktop frontend (plain HTML/CSS/JS; library.js = Library tab, dictate.js = Dictate tab)
 vendor/tinyasr/     TinyASR library source (unmodified)
 ```
 
@@ -169,7 +184,7 @@ vendor/tinyasr/     TinyASR library source (unmodified)
 
 - [x] Desktop app, CLI, MCP server, Markdown Library, folder import (v1.0–1.2)
 - [x] TinyASR engine with automatic language detection
-- [ ] Dictation: hold a hotkey, speak, and the text is typed where your cursor is
+- [x] Dictation: a Dictate tab, and a hotkey that types into any app
 - [ ] macOS
 
 ## License

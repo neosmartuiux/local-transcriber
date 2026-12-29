@@ -459,6 +459,21 @@ impl Library {
         let dir = self.resolve(folder)?;
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         let stem = r.source.file_stem().and_then(|s| s.to_str()).unwrap_or("Transcript");
+        self.save_new(&dir, stem, &output::render(Format::Md, r, translate))
+    }
+
+    /// Save dictated text as a new note.
+    pub fn save_text(&self, folder: &str, title: &str, text: &str) -> Result<String, String> {
+        self.ensure_root()?;
+        let dir = self.resolve(folder)?;
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let title = title.trim().replace('"', "'").replace(['\n', '\r'], " ");
+        let title = if title.is_empty() { "Dictation" } else { &title };
+        self.save_new(&dir, title, &format!("---\ntitle: \"{title}\"\nmodel: tinyasr\n---\n\n# {title}\n\n{}\n", text.trim()))
+    }
+
+    /// Write `md` under a name that isn't taken yet.
+    fn save_new(&self, dir: &Path, stem: &str, md: &str) -> Result<String, String> {
         let stem = valid_name(stem).unwrap_or_else(|_| "Transcript".into());
         let mut p = dir.join(format!("{stem}.md"));
         let mut i = 2;
@@ -466,7 +481,7 @@ impl Library {
             p = dir.join(format!("{stem} ({i}).md"));
             i += 1;
         }
-        std::fs::write(&p, output::render(Format::Md, r, translate)).map_err(|e| e.to_string())?;
+        std::fs::write(&p, md).map_err(|e| e.to_string())?;
         Ok(self.relative(&p))
     }
 }
@@ -489,6 +504,18 @@ mod tests {
         assert!(lib.resolve("C:/Windows/x.md").is_err());
         assert!(lib.resolve("a/../../x.md").is_err());
         assert!(lib.resolve("a/b.md").is_ok());
+    }
+
+    #[test]
+    fn saves_dictation() {
+        let lib = tmp("t9");
+        let a = lib.save_text("Stories", "मेरी \"कहानी\"", " नमस्ते world ").unwrap();
+        let b = lib.save_text("Stories", "मेरी \"कहानी\"", "x").unwrap();
+        assert_ne!(a, b);
+        let n = lib.read(&a).unwrap();
+        assert_eq!(n.title, "मेरी 'कहानी'");
+        assert!(n.body.contains("नमस्ते world"));
+        assert!(lib.save_text("../out", "t", "x").is_err());
     }
 
     #[test]

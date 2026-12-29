@@ -210,6 +210,10 @@ pub fn clean_languages<S: AsRef<str>>(codes: &[S]) -> Result<Vec<String>, String
     Ok(out)
 }
 
+pub fn language_name(code: &str) -> &str {
+    LANGS.iter().find(|l| l.0 == code).map_or(code, |l| l.1)
+}
+
 pub fn model_file(code: &str) -> Option<&'static str> {
     LANGS.iter().find(|l| l.0 == code).map(|l| l.2)
 }

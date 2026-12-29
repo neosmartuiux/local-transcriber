@@ -10,4 +10,5 @@ Local Transcriber is GPL-3.0-or-later (see `LICENSE`); its code up to v1.2.0 was
 | [whisper.cpp](https://github.com/ggml-org/whisper.cpp) / ggml | MIT | Statically linked through [whisper-rs](https://codeberg.org/tazz4843/whisper-rs) (Unlicense). |
 | [OpenAI Whisper models](https://github.com/openai/whisper) (ggml conversions from [huggingface.co/ggerganov/whisper.cpp](https://huggingface.co/ggerganov/whisper.cpp)) | MIT | Not bundled; downloaded by the user from inside the app. |
 | [Tauri](https://tauri.app) | MIT / Apache-2.0 | App framework. Uses the system Microsoft Edge WebView2 runtime. |
+| [cpal](https://github.com/RustAudio/cpal), [enigo](https://github.com/enigo-rs/enigo) | Apache-2.0; MIT | Microphone input; typing dictated text into other apps. |
 | Rust crates (serde, reqwest, tokio, futures, …) | MIT / Apache-2.0 | See `src-tauri/Cargo.lock`. |

@@ -34,7 +34,7 @@ fn threads() -> usize {
 }
 
 impl Tiny {
-    fn model(&self, dir: &Path, lang: &str) -> Result<Arc<Models>> {
+    pub(crate) fn model(&self, dir: &Path, lang: &str) -> Result<Arc<Models>> {
         let file = files::model_file(lang).ok_or_else(|| format!("TinyASR doesn't support '{lang}'"))?;
         let path = dir.join(file);
         if !path.is_file() {
@@ -60,7 +60,7 @@ impl Tiny {
         Ok(m)
     }
 
-    fn lid(&self, dir: &Path) -> Result<Arc<lid::Model>> {
+    pub(crate) fn lid(&self, dir: &Path) -> Result<Arc<lid::Model>> {
         let mut guard = self.lid.lock().map_err(|_| "model lock poisoned")?;
         if let Some(l) = guard.as_ref() {
             return Ok(l.clone());

@@ -4,15 +4,18 @@
 //! -> TXT / SRT / VTT / JSON / MD writers.
 
 pub mod config;
+pub mod dictate;
 pub mod engine;
 pub mod library;
 pub mod media;
 pub mod models;
 pub mod output;
+pub mod resample;
 pub mod tiny;
 pub mod tiny_models;
 
 pub use config::Config;
+pub use dictate::Dictated;
 pub use engine::{find_ffmpeg, thread_count, Event, Transcriber};
 pub use library::Library;
 pub use models::{default_models_dir, ModelInfo};
