@@ -1,11 +1,14 @@
 [package]
 name = "lt-core"
-description = "Local Transcriber engine: ffmpeg decode + whisper.cpp (Vulkan) + subtitle writers"
+description = "Local Transcriber engine: ffmpeg decode + tinyasr / whisper.cpp (Vulkan) + subtitle writers"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
 [dependencies]
+tinyasr = { workspace = true }
+flate2 = "1"
+sha2 = "0.10"
 whisper-rs = { version = "0.15", features = ["vulkan"] }
 serde = { workspace = true }
 serde_json = { workspace = true }

@@ -304,6 +304,7 @@ const Lib = (() => {
     document.querySelectorAll(".view").forEach((v) => v.classList.toggle("hidden", v.id !== "view-" + view));
     try { localStorage.setItem("lt-view", view); } catch {}
     if (view === "library") refresh();
+    if (view === "dictate" && window.Dictate) Dictate.show();
   }
 
   // ---------- wiring ----------
@@ -385,7 +386,7 @@ const Lib = (() => {
     if (lastView === "library") switchView("library");
   }
 
-  return { init, refresh, show, openNote, ask };
+  return { init, refresh, show, switchView, openNote, ask };
 })();
 window.Lib = Lib;
 Lib.init().catch((e) => toast(String(e), true));

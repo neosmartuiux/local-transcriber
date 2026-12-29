@@ -18,13 +18,13 @@ use serde::Deserialize;
 pub struct TranscribeArgs {
     /// Absolute path to a video or audio file (mp4, mkv, mov, webm, mp3, wav, m4a, flac, ...).
     pub path: String,
-    /// Whisper model: "turbo" (default, recommended), "tiny", "base", "small", "medium", "large-v3-turbo", "large-v3".
+    /// "tinyasr" (default once downloaded: very fast, CPU) or a Whisper model: "turbo" (recommended for translation and languages TinyASR lacks), "tiny", "base", "small", "medium", "large-v3-turbo", "large-v3".
     #[serde(default)]
     pub model: Option<String>,
-    /// Spoken language as ISO code ("en", "hi", "es", ...) or "auto" (default).
+    /// Spoken language as ISO code ("en", "hi", "es", ...) or "auto" (default). With tinyasr, auto chooses between the languages the user turned on.
     #[serde(default)]
     pub language: Option<String>,
-    /// Translate the speech to English instead of transcribing it. Default false.
+    /// Translate the speech to English instead of transcribing it (needs a downloaded Whisper model). Default false.
     #[serde(default)]
     pub translate: Option<bool>,
     /// Files to write next to the media (or in out_dir): any of "txt", "srt", "vtt", "json", "md". Default: none (transcript is only returned).
@@ -36,7 +36,7 @@ pub struct TranscribeArgs {
     /// Include per-segment timestamps in the result. Default false.
     #[serde(default)]
     pub include_segments: Option<bool>,
-    /// Use the GPU (Vulkan). Default true.
+    /// Use the GPU (Vulkan) for Whisper models. Default true.
     #[serde(default)]
     pub use_gpu: Option<bool>,
     /// Also save the transcript as a Markdown note in the user's Library. Default false.
@@ -71,8 +71,11 @@ pub struct LibraryReadArgs {
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 pub struct DownloadArgs {
-    /// Model name or alias, e.g. "turbo", "small", "large-v3".
+    /// Model name or alias, e.g. "tinyasr", "turbo", "small", "large-v3".
     pub name: String,
+    /// tinyasr only: languages auto-detect may choose between, e.g. ["en","hi"]. Replaces the user's current choice. Default: keep it.
+    #[serde(default)]
+    pub languages: Option<Vec<String>>,
 }
 
 #[derive(Clone)]
@@ -110,7 +113,7 @@ impl LtServer {
     }
 
     #[tool(
-        description = "Transcribe (or translate to English) a local video/audio file with Whisper, fully offline on this PC's GPU. Returns the transcript text, detected language, duration and any files written. Sends progress notifications when a progressToken is given; long files take roughly 1/15 of their length on GPU."
+        description = "Transcribe (or translate to English) a local video/audio file, fully offline on this PC. Returns the transcript text, detected language, duration and any files written. Sends progress notifications when a progressToken is given; long files take a small fraction of their length."
     )]
     async fn transcribe(
         &self,
@@ -126,7 +129,7 @@ impl LtServer {
         }
         let opts = TranscribeOptions {
             path: PathBuf::from(&args.path),
-            model: args.model.unwrap_or_else(|| "turbo".into()),
+            model: args.model.unwrap_or_else(|| "default".into()),
             language: args.language.unwrap_or_else(|| "auto".into()),
             translate: args.translate.unwrap_or(false),
             formats,
@@ -216,22 +219,36 @@ impl LtServer {
         }
     }
 
-    #[tool(description = "List the Whisper models this transcriber can use, their size and whether each is already downloaded.")]
+    #[tool(description = "List the speech models this transcriber can use, their size and whether each is already downloaded, plus the languages turned on for TinyASR.")]
     async fn list_models(&self) -> Result<CallToolResult, McpError> {
         let list = models::list(self.engine.models_dir());
         Ok(text_result(serde_json::json!({
             "models_dir": self.engine.models_dir(),
-            "default": models::DEFAULT_MODEL,
+            "default": models::default_model(self.engine.models_dir()),
+            "tinyasr_languages": lt_core::Config::load().tinyasr_languages(),
             "models": list,
         })))
     }
 
-    #[tool(description = "Download a Whisper model so it can be used offline (one-time, 75 MB to 3 GB). Use \"turbo\" for the recommended model.")]
+    #[tool(description = "Download a speech model so it can be used offline (one-time). \"tinyasr\" is small (about 30-40 MB per language group); \"turbo\" is the recommended Whisper model (547 MB), needed for translation.")]
     async fn download_model(
         &self,
         Parameters(args): Parameters<DownloadArgs>,
         ctx: RequestContext<RoleServer>,
     ) -> Result<CallToolResult, McpError> {
+        if let Some(langs) = args.languages.as_ref().filter(|l| !l.is_empty()) {
+            if models::resolve(&args.name) != Ok(lt_core::tiny_models::NAME) {
+                return Ok(tool_error("`languages` is only for tinyasr."));
+            }
+            let saved = lt_core::tiny_models::clean_languages(langs).and_then(|l| {
+                let mut cfg = lt_core::Config::load();
+                cfg.tinyasr_languages = l;
+                cfg.save()
+            });
+            if let Err(e) = saved {
+                return Ok(tool_error(e));
+            }
+        }
         let token = ctx.meta.get_progress_token();
         let peer = ctx.peer.clone();
         let dir = self.engine.models_dir().to_path_buf();
@@ -319,9 +336,9 @@ impl ServerHandler for LtServer {
         ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
             .with_server_info(Implementation::new("local-transcriber", env!("CARGO_PKG_VERSION")))
             .with_instructions(
-                "Offline speech-to-text for local video/audio files using Whisper on the user's GPU. \
+                "Offline speech-to-text for local video/audio files on the user's PC (TinyASR or Whisper). \
                  Call `transcribe` with an absolute file path. If it reports a missing model, call \
-                 `download_model` with name \"turbo\" first. Pass `formats` (e.g. [\"srt\",\"md\"]) to also save files, \
+                 `download_model` with name \"tinyasr\" first (or \"turbo\" to translate). Pass `formats` (e.g. [\"srt\",\"md\"]) to also save files, \
                  or `save_to_library: true` (+ optional `library_folder`) to file it in the user's Markdown Library. \
                  Use `library_search` / `library_list` / `library_read` to find and read past transcripts.",
             )

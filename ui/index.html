@@ -15,11 +15,12 @@
         </span>
         <div>
           <h1>Local Transcriber</h1>
-          <p class="sub">Whisper on your own PC. Nothing leaves this machine.</p>
+          <p class="sub">Runs on your own PC. Nothing leaves this machine.</p>
         </div>
       </div>
       <nav class="tabs" role="tablist">
         <button class="tab active" role="tab" data-view="transcribe" id="tabTranscribe">Transcribe</button>
+        <button class="tab" role="tab" data-view="dictate" id="tabDictate">Dictate</button>
         <button class="tab" role="tab" data-view="library" id="tabLibrary">Library</button>
       </nav>
       <div class="sysinfo" id="sysinfo">Checking system…</div>
@@ -64,6 +65,12 @@
           <small class="muted" id="modelHint"></small>
         </label>
 
+        <details class="field langs hidden" id="tinyLangs">
+          <summary>Languages to detect: <b id="tinyLangsSummary"></b></summary>
+          <small class="muted">Turn on only what you use. Fewer languages means better detection and a smaller download.</small>
+          <div class="lang-list" id="tinyLangsList"></div>
+        </details>
+
         <label class="field">
           <span>Spoken language</span>
           <select id="language"></select>
@@ -104,7 +111,7 @@
 
         <label class="toggle">
           <input type="checkbox" id="useGpu" checked />
-          <span>Use GPU (Vulkan)</span>
+          <span id="useGpuLabel">Use GPU (Vulkan)</span>
         </label>
 
         <div class="actions">
@@ -128,6 +135,50 @@
         <div class="transcript" id="transcript">
           <p class="muted">Segments show up here while they're transcribed.</p>
         </div>
+      </section>
+    </main>
+
+    <!-- ================= Dictate ================= -->
+    <main class="dictate view hidden" id="view-dictate">
+      <section class="panel dict-side">
+        <button class="btn primary rec" id="dictRecord"><span class="dot" aria-hidden="true"></span><span id="dictRecordLabel">Start recording</span></button>
+        <div class="progress thin" title="Microphone level"><div class="bar" id="dictLevel"></div></div>
+        <p class="stage" id="dictStatus" role="status">Ready</p>
+
+        <div class="dict-download hidden" id="dictDownloadWrap">
+          <p class="muted">Dictation uses TinyASR, which isn't downloaded for your languages yet.</p>
+          <button class="btn" id="dictDownload">Download</button>
+        </div>
+
+        <label class="field">
+          <span>Microphone</span>
+          <select id="dictMic"></select>
+        </label>
+        <div class="field">
+          <span>Languages it listens for</span>
+          <div class="row"><small class="muted grow" id="dictLangs"></small><button class="link" id="dictLangsChange">Change</button></div>
+        </div>
+        <div class="field">
+          <span>Dictate into any app</span>
+          <div class="row">
+            <button class="btn small" id="dictHotkey" title="Click, then press the new keys"></button>
+            <button class="link" id="dictHotkeyOff">Turn off</button>
+          </div>
+          <small class="muted" id="dictHotkeyHint"></small>
+        </div>
+      </section>
+
+      <section class="panel dict-main">
+        <div class="preview-head">
+          <h2>Your text</h2>
+          <div class="row">
+            <button class="btn small ghost" id="dictCopy">Copy</button>
+            <button class="btn small ghost" id="dictSave">Save to Library</button>
+            <button class="btn small ghost" id="dictClear">Clear</button>
+          </div>
+        </div>
+        <textarea id="dictText" spellcheck="false" placeholder="Press Start recording and speak. Each sentence lands here when you pause. You can type and correct here too."></textarea>
+        <p class="dict-live muted" id="dictLive" aria-hidden="true"></p>
       </section>
     </main>
 
@@ -219,5 +270,6 @@
   <div class="toast hidden" id="toast"></div>
   <script src="main.js"></script>
   <script src="library.js"></script>
+  <script src="dictate.js"></script>
 </body>
 </html>

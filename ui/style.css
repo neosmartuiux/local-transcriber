@@ -221,3 +221,25 @@ mark { background: color-mix(in srgb, var(--accent) 28%, transparent); color: in
 @media (max-width: 1050px) {
   .library { grid-template-columns: 240px 1fr; }
 }
+
+/* TinyASR language picker */
+.langs summary { cursor: pointer; }
+.langs small { display: block; margin: 6px 0; }
+.lang-list { max-height: 180px; overflow-y: auto; display: grid; gap: 4px; padding: 4px 0; }
+.lang-list label { display: flex; align-items: center; gap: 6px; }
+
+/* ---------------- dictate ---------------- */
+.dictate { flex: 1; min-height: 0; display: grid; grid-template-columns: 320px 1fr; gap: 14px; padding: 14px; }
+.dict-side { overflow-y: auto; }
+.dict-side .rec { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 18px; font-size: 16px; margin-bottom: 12px; }
+.rec .dot { width: 12px; height: 12px; border-radius: 50%; background: currentColor; }
+.rec.on { background: var(--err); border-color: var(--err); color: var(--panel); }
+.rec.on .dot { border-radius: 2px; }
+.dict-side .bar { transition: width .1s linear; }
+.dict-side .stage { margin-bottom: 20px; font-size: 13px; }
+.dict-download { margin-bottom: 18px; }
+.dict-download p { margin: 0 0 8px; }
+.dict-main textarea { flex: 1; min-height: 0; resize: none; font: inherit; font-size: 16px; line-height: 1.7; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; }
+.dict-main textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.dict-live { min-height: 3.2em; max-height: 4.8em; overflow: hidden; margin: 10px 2px 0; font-size: 15px; line-height: 1.6; font-style: italic; }
+@media (max-width: 760px) { .dictate { grid-template-columns: 1fr; grid-template-rows: auto 1fr; overflow-y: auto; } }
