@@ -1,8 +1,24 @@
 # Local Transcriber
 
-**Turn videos, audio and your own voice into text on your Windows PC.** Free, offline, and private: your files are never uploaded.
+**Turn videos, audio and your own voice into text on your Windows PC.** Free, open source, offline and private. No account, no subscription, no minute limits.
 
-Drop in a file, press **Start transcribing**, and get text, subtitles or notes. It detects the language for you, works in English, Hindi and 70+ other languages, and doesn't need a graphics card.
+- **Transcribe** videos, recordings or whole folders into text and subtitles
+- **Dictate** in the app, or straight into Word, WhatsApp, your browser and other apps
+- **Hindi, English and 70+ more languages**, detected for you, including Hindi mixed with English words
+- **No graphics card needed**, and the Hindi and English download is only about 71 MB
+
+## The problem it solves
+
+| The problem | What Local Transcriber does |
+|---|---|
+| Good transcription and dictation apps charge every month | Free, with no limit on minutes, words or files |
+| Many upload your voice and files to their servers | Everything is processed on your PC |
+| They stop working without internet | Works offline after one model download |
+| Offline AI models can be huge and want a strong graphics card | A small model that runs on an ordinary processor |
+| People in India mix Hindi and English while speaking | Detects the language, and can write common English words in English inside Hindi |
+| Transcripts end up scattered across folders | A searchable Library of plain notes that you own |
+
+**Who it's for:** video creators who need subtitles, students with recorded lectures, writers who think faster than they type, anyone with private recordings, and developers who want transcription in scripts or AI agents.
 
 ## Get started in 3 steps
 
@@ -37,6 +53,33 @@ Open the **Dictate** tab, press **Start recording** and talk. Each sentence appe
 - Dictation always uses TinyASR and never leaves your PC.
 - It can't type into apps that run as administrator, unless Local Transcriber does too.
 
+## How it compares
+
+Prices are from each company's own website in December 2026, in US dollars and before tax. They change and can differ by country.
+
+| | **Local Transcriber** | **Wispr Flow** | **Superwhisper** | **Otter.ai** | **TurboScribe** |
+|---|---|---|---|---|---|
+| Mainly for | Files and dictation | Dictation | Dictation, plus files | Meetings | Files |
+| Price | **Free** | Free plan; Pro $15/month, or $12/month billed yearly (India: ₹400, or ₹320 billed yearly) | Free plan; Pro $8.49/month, $84.99/year or $249.99 once | Free plan; Pro $16.99/month, or $8.33/month billed yearly | Free plan; $20/month, or $10/month billed yearly |
+| Free plan limits | **No limits** | Limited words per week | Local models are free; transcribing files needs Pro | 300 minutes/month, 3 file imports in total | 3 files/day, 30 minutes each |
+| Works offline | **Yes** | No | Yes, with its local models | No: online service | No: online service |
+| Types into other apps | **Yes** | Yes | Yes | No | No |
+| Transcribes video and audio files | **Yes, whole folders** | Not its main purpose | Yes (Pro) | Yes, with limits | Yes, up to 50 at a time (paid) |
+| Languages | 70+ (99 with Whisper) | 100+ | 100+ | Several | 98+ |
+| Runs on | Windows | Windows, Mac, Linux, iPhone, Android | Windows, Mac, Linux, iPhone, Android | Web and phone | Web |
+| Open source | **Yes** | No | No | No | No |
+
+**What the paid apps do better**
+
+- **Wispr Flow** cleans up what you say: it removes filler words and handles self-corrections. Local Transcriber writes what it hears. Wispr Flow also has phone apps and a personal dictionary.
+- **Superwhisper** can also work offline and has a free plan. It runs on more devices and adds AI modes that rewrite your text.
+- **Otter.ai** is built for meetings, with notes and summaries. Local Transcriber doesn't join meetings or write summaries.
+- **TurboScribe** runs in the browser, so there's nothing to install, and it translates into 134+ languages. Local Transcriber translates into English only.
+
+**Choose Local Transcriber if** you want it free, private and offline on a Windows PC, for both files and dictation. We haven't measured accuracy against these apps, so try your own recording in each.
+
+<sub>Sources: [Wispr Flow pricing](https://wisprflow.ai/pricing), [India pricing](https://wisprflow.ai/india) and [data controls](https://wisprflow.ai/data-controls) · [Superwhisper pricing](https://superwhisper.com/vs/willow) and [platforms](https://superwhisper.com/best-dictation-apps) · [Otter.ai pricing](https://otter.ai/pricing.md) · [TurboScribe](https://turboscribe.ai/). All names belong to their owners; this project isn't connected to them.</sub>
+
 ## Which model should I pick?
 
 | | **TinyASR** (recommended) | **Whisper** |
@@ -56,6 +99,32 @@ With **Auto-detect**, you never pick a language per file. Open **Languages to de
 - **Files that switch language** are handled: a clear stretch of English inside a Hindi recording is transcribed as English.
 - **Hindi mixed with English words** (Hinglish) goes to the Hindi model, which can write common English words in English letters.
 - **Hindi (Devanagari only)** is a separate choice meant for writing everything in Hindi script.
+
+## All features
+
+**Transcribe**
+- Drag and drop files, pick several at once, or add a folder with its subfolders
+- Queue with progress, live transcript and cancel
+- TXT, SRT, VTT, JSON and Markdown output, next to each file or in a folder you choose
+- Two engines: small, fast TinyASR, or Whisper with GPU support and translation to English
+
+**Dictate**
+- Start and stop with a button, or with one hotkey in any app
+- Live words while you speak; finished sentences when you pause
+- Microphone choice, sound level meter, and a hotkey you can change
+- Correct, copy or save your text; unsaved text is still there after a restart
+
+**Languages**
+- Automatic detection among the languages you turn on
+- Follows a change of language inside a file, and after a pause in dictation
+- A Devanagari-only option for Hindi and Marathi
+
+**Library**
+- Every transcript or dictation as a Markdown note, with folders, search and editing
+- Opens in Obsidian, VS Code and other Markdown apps
+
+**For developers**
+- `lt` command line, and an MCP server for Claude, Cursor and other AI agents
 
 ## Good to know
 
